@@ -1,5 +1,74 @@
 # Changelog
 
+## 3.3.0 — 2026-11-28
+
+### The window sees what the guard sees
+The window usually runs without administrator rights, and then Windows hides most of the
+protection from it: the audit rules on the cookie and password databases (every one of the 21
+files answered `PrivilegeNotHeldException`), the audit policy, the security log and the tasks
+created as SYSTEM. The "Cookie and password databases" tile stayed a question mark forever, the
+guard and watchdog tasks read as "missing", the title bar said "audit: off" in red, and "Fix"
+asked for elevation to switch on what was already on.
+
+- **The guard reports.** Once a minute, and whenever the window asks, the guard (running as
+  SYSTEM) writes `state\protect-status.json`: every protection part, every database file one by
+  one, and what it turned back on. The window takes that answer wherever its own is missing and
+  labels each tile **GUARD** or **WINDOW**. An answer older than 2.5 minutes is not used.
+- **"Fix" without UAC.** Without rights the button first asks the guard through the named event
+  `Global\CookieGuard.HealNow`. Any signed-in user may raise it; it carries no commands or
+  parameters, and the guard serves it at most every 8 seconds. Both sides check that the event
+  belongs to SYSTEM or Administrators: a program that grabs the name first is refused and
+  reported. Only if the guard cannot help is the elevated path offered. **Check now** asks the same without fixing.
+- **No more false "off".** A task that cannot be seen without rights is "unknown", not "missing".
+  The overview tile, the title chip, the audit toggle, the monitor message, the scan's audit
+  finding and the "Why is it not working" check all use the guard's answer instead of reading
+  "access denied" as "disabled".
+- **Access history without rights** comes from the guard's own chronicle.
+- **The encryption key without gaps.** Chrome saves `Local State` by replacing the file, which
+  drops its audit rule. The guard now checks its write time on every 1.5-second tick and puts
+  the rule back at once instead of within a minute.
+- One pass over the databases per guard round instead of three.
+
+### Far fewer false alarms in the system scan
+- **Browser-made profiles are not copies.** Hundreds of profiles that Chrome creates itself in
+  `Temp` for renders, tests and Playwright turned every scan into "793 critical findings". The
+  scan now uses the same timestamp test as the guard (3.2): they become one note; a copied
+  profile is still CRITICAL, one row per profile; a loose database file without a profile is
+  still CRITICAL.
+- **Autostart:** a bare `powershell.exe` in a task is resolved in System32 instead of being
+  "not found on disk".
+
+### Interface
+- **Overview starts with protection.** A shield in the state colour, breathing while the guard
+  is alive; one square per protection part; then the three scan numbers, the latest alerts and
+  the instruments. The main button is "Scan system" until the first scan.
+- **Protection page:** state, whose answer it is and how old; tiles with a state mark and a
+  source tag; every database file in a table; what the guard turned back on; how many times the
+  encryption key was put back under audit.
+- **Sections regrouped:** Overview, Protection, Monitor on top; "System review" (findings, file
+  check, processes, extensions, autostart, launches, network, AppData); "Storage" (quarantine,
+  trusted, log). **Settings** moved off the Protection page to its own page, pinned to the
+  bottom of the column, with an "About" block (window and guard versions, folders, rights).
+- **Live states:** a pulse line under the title bar while the guard is alive, the guard's dot in
+  the status bar, badges on sections, a result toast, staggered tiles, a 24-hour histogram on
+  the monitor, an empty state on Findings, a busy overlay on pages waiting for a long job.
+- Title-bar chips are buttons: protection state → Protection, monitor → Monitor.
+
+### Small things
+- **Language, scale and "monitor on" are remembered without rights** — per person in
+  `%APPDATA%\CookieGuard\window.json`, falling back to the old shared settings.
+- **Auto-quarantine** could not be saved without rights and the toggle silently lied. Now it
+  explains and saves through `scripts\Set-Option.ps1` (UAC, whitelisted names only).
+- The window reads the tail of the event chronicle instead of 13 MB on every start.
+- Version in the window; `tests\` (rules, protection truth, dictionary, replay) is not copied
+  into installations.
+
+### Upgrade
+Nothing to migrate: state files, logs and `audited-files.txt` keep their format. A 3.2 window
+next to a 3.3 guard simply ignores the new report; a 3.3 window next to a 3.2 guard falls back to
+its own checks and the elevated "Fix" until the guard restarts on the new code (it does so by
+itself within a minute of the update).
+
 ## 3.2.0 — 2026-11-28
 
 ### Far fewer false alarms
