@@ -663,18 +663,18 @@
               </StackPanel>
 
               <!-- базы cookie и паролей поштучно -->
-              <Grid Margin="0,40,0,12">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <StackPanel Orientation="Horizontal">
-                  <TextBlock Text="БАЗЫ COOKIE И ПАРОЛЕЙ" Style="{StaticResource GroupLabel}" Margin="0"/>
-                  <TextBlock x:Name="DbStats" Text="" Style="{StaticResource Stat}" Margin="14,0,0,0"/>
-                </StackPanel>
-                <TextBlock x:Name="DbSource" Grid.Column="1" Text="" Style="{StaticResource Stat}"/>
-              </Grid>
+              <!-- подписи в две строки: справа может стоять разбор, и в одну они не влезают -->
+              <StackPanel Margin="0,40,0,12">
+                <TextBlock Text="БАЗЫ COOKIE И ПАРОЛЕЙ" Style="{StaticResource GroupLabel}" Margin="0"/>
+                <WrapPanel Margin="0,6,0,0">
+                  <TextBlock x:Name="DbStats" Text="" Style="{StaticResource Stat}" Margin="0,0,18,0"/>
+                  <TextBlock x:Name="DbSource" Text="" Style="{StaticResource Stat}" Foreground="{StaticResource Note}"/>
+                </WrapPanel>
+              </StackPanel>
               <Border Style="{StaticResource GridBox}">
                 <DataGrid x:Name="GridDb" MaxHeight="430" ScrollViewer.CanContentScroll="True">
                   <DataGrid.Columns>
-                    <DataGridTemplateColumn Header="СОСТОЯНИЕ" Width="150" SortMemberPath="Order">
+                    <DataGridTemplateColumn Header="СОСТОЯНИЕ" Width="134" SortMemberPath="Order">
                       <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
                           <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -684,15 +684,15 @@
                         </DataTemplate>
                       </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="БРАУЗЕР"   Binding="{Binding Browser}" Width="110"/>
-                    <DataGridTextColumn Header="ПРОФИЛЬ"   Binding="{Binding Profile}" Width="150"/>
-                    <DataGridTextColumn Header="ЧТО ХРАНИТ" Binding="{Binding What}"   Width="160"/>
-                    <DataGridTextColumn Header="ФАЙЛ"      Binding="{Binding File}"    Width="*">
+                    <DataGridTextColumn Header="БРАУЗЕР"   Binding="{Binding Browser}" Width="90"/>
+                    <DataGridTextColumn Header="ПРОФИЛЬ"   Binding="{Binding Profile}" Width="120"/>
+                    <DataGridTextColumn Header="ЧТО ХРАНИТ" Binding="{Binding What}"   Width="140"/>
+                    <DataGridTextColumn Header="ФАЙЛ"      Binding="{Binding File}"    Width="*" MinWidth="96">
                       <DataGridTextColumn.ElementStyle>
                         <Style TargetType="TextBlock"><Setter Property="FontFamily" Value="{StaticResource FontMono}"/><Setter Property="FontSize" Value="11.5"/></Style>
                       </DataGridTextColumn.ElementStyle>
                     </DataGridTextColumn>
-                    <DataGridTextColumn Header="ИЗМЕНЁН"   Binding="{Binding Written}" Width="110">
+                    <DataGridTextColumn Header="ИЗМЕНЁН"   Binding="{Binding Written}" Width="104">
                       <DataGridTextColumn.ElementStyle>
                         <Style TargetType="TextBlock"><Setter Property="FontFamily" Value="{StaticResource FontMono}"/><Setter Property="FontSize" Value="11.5"/><Setter Property="Foreground" Value="{StaticResource Muted}"/></Style>
                       </DataGridTextColumn.ElementStyle>
@@ -702,11 +702,10 @@
               </Border>
 
               <!-- что сторож чинил -->
-              <Grid Margin="0,40,0,12">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <StackPanel Margin="0,40,0,12">
                 <TextBlock Text="ЧТО СТОРОЖ ВОЗВРАЩАЛ" Style="{StaticResource GroupLabel}" Margin="0"/>
-                <TextBlock x:Name="KeyStat" Grid.Column="1" Text="" Style="{StaticResource Stat}"/>
-              </Grid>
+                <TextBlock x:Name="KeyStat" Text="" Style="{StaticResource Stat}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+              </StackPanel>
               <Border BorderBrush="{StaticResource Line}" BorderThickness="1">
                 <Grid>
                   <StackPanel x:Name="HealList"/>

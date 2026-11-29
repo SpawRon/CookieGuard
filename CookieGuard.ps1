@@ -2470,17 +2470,31 @@ function Show-CgPage {
     $ui.Nav.SelectedIndex = -1
     $ui.NavSettings.Tag = 'on'
     $ui.Tabs.SelectedIndex = $idx
+    Sync-CgInspectorToPage
     Update-CgAbout
     if (Get-Command Start-CgPageFade -ErrorAction SilentlyContinue) { Start-CgPageFade }
 }
 
 $ui.NavSettings.Add_Click({ Show-CgPage 'settings' })
 
+# Разбор справа принадлежит странице: открыли другую — он показывает
+# выбранную строку её таблицы или уходит. Прежде разбор находки висел
+# и над «Параметрами», сжимая строки настроек до столбика.
+function Sync-CgInspectorToPage {
+    $key = ''
+    foreach ($k in $script:CgPageByKey.Keys) { if ($script:CgPageByKey[$k] -eq $ui.Tabs.SelectedIndex) { $key = $k; break } }
+    $g = $null
+    if ($key) { $g = Get-CgGridFor $key }
+    if ($g -and $g.SelectedItem) { Show-Detail $g.SelectedItem }
+    elseif ($ui.Inspector.Visibility -eq 'Visible') { Show-CgDetailPanel $false; $app.Selected = $null }
+}
+
 $ui.Nav.Add_SelectionChanged({
     $i = $ui.Nav.SelectedIndex
     if ($script:CgNavToPage.ContainsKey($i)) {
         $ui.NavSettings.Tag = $null
         $ui.Tabs.SelectedIndex = $script:CgNavToPage[$i]
+        Sync-CgInspectorToPage
         # Монитор открыт — непросмотренных тревог больше нет
         if ($script:CgNavToPage[$i] -eq $script:CgPageByKey['mon']) {
             $script:CgMonUnseen = 0; Update-CgNavBadges; Update-CgMonHist

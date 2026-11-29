@@ -276,7 +276,7 @@ function Update-CgRecent {
         # главное в конце, а строка короткая. Общий зачин уходит, тип
         # события и так стоит справа.
         $short = T "$($e.Title)"
-        if ($short -match '^(Запустился подозрительный процесс|Расшифровка данных DPAPI из командной строки|Браузер запущен с отладочным портом|Браузер слушает порт \d+|ПОСТОРОННЯЯ ПРОГРАММА ЧИТАЕТ БАЗУ COOKIE|A suspicious process started|DPAPI decryption from the command line|Browser started with a debugging port|AN OUTSIDE PROGRAM IS READING THE COOKIE DATABASE):\s+(.+)$') { $short = $matches[2] }
+        if ($short -match '^[^:]{12,70}:\s+(.{3,})$') { $short = $matches[1] }
         $tt = New-CgText $short 12.5 $script:CgColor.Text
         $tt.TextWrapping = 'NoWrap'; $tt.TextTrimming = 'CharacterEllipsis'
         $null = $dp.Children.Add($tt)
