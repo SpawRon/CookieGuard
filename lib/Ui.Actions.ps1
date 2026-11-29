@@ -111,6 +111,22 @@ function Invoke-CgTrustRow {
         return (Add-CgTrust -Type 'cert' -Key "$($Row.Target.Thumbprint)" -Label $label -Note $note)
     }
 
+    # Запись автозапуска — доверяем ей самой, а не файлу из неё. Файл там
+    # чаще всего powershell.exe, и доверие к нему глушило бы любой скрипт
+    # на PowerShell, а не только этот.
+    $ar = Get-CgAutorunRef $Row
+    if ($ar) {
+        $pr = Get-CgAutorunPrint $ar.Command $ar.Exe
+        # Show-CgPrompt переводит текст сам, построчно и с подстановками
+        $text = "Запись перестанет попадать в находки, пока остаётся такой же:`n• где: $($ar.Source)`n• команда: $($ar.Command)`n" +
+                "• файлы: $(Get-CgAutorunFilesText $pr.Files)`n`nПоменяют скрипт, команду или программу — CookieGuard спросит снова и скажет, что изменилось."
+        $note = Show-CgPrompt -Title 'Больше про это не спрашивать' -Text $text -Subject $ar.Name `
+            -Default (T 'моя запись, знаю, что она делает') -OkText 'Доверять'
+        if ($null -eq $note) { return $null }
+        return (Add-CgTrust -Type 'autorun' -Where "$($ar.Source)|$($ar.Name)" -Command $ar.Command -Hash $pr.Hash `
+                    -Files $pr.Files -Label $ar.Name -Note $note)
+    }
+
     $path = Get-CgRowPath $Row
     if ($path -and (Test-Path -LiteralPath $path -PathType Leaf)) {
         # Родитель есть только у строки процесса. Для файла на диске его

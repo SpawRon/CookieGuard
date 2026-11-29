@@ -144,6 +144,42 @@ Check 'trust written by another process is seen without restart' ([bool](Test-Cg
 $opts = @(Get-CgTrustOptions $tf '' 'C:\Program Files\nodejs\node.exe' 'node.exe' @())
 Check 'unsigned program: first option is this file' ($opts[0].Scope -eq 'exact') (($opts | ForEach-Object Scope) -join ',')
 
+'--- trust: autostart entry (3.3.1)'
+$ps = Join-Path $env:windir 'System32\WindowsPowerShell\v1.0\powershell.exe'
+$scr = Join-Path $work 'sweep.ps1'; Set-Content -LiteralPath $scr 'Write-Output 1' -Encoding UTF8
+$cmd = "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$scr`""
+$ref = [PSCustomObject]@{ Source = 'Планировщик: \Sweep'; Name = '\Sweep'; Command = $cmd; Exe = $ps }
+Check 'autostart: nobody trusted it yet' ($null -eq (Test-CgAutorunTrust $ref))
+$pr = Get-CgAutorunPrint $cmd $ps
+Check 'print: interpreter by signature, script by hash' (@($pr.Files).Count -eq 2 -and $pr.Files[0].Print -like 'sig:*' -and $pr.Files[1].Print -like 'sha:*') (($pr.Files | ForEach-Object Print) -join ' | ')
+$res = Add-CgTrust -Type 'autorun' -Where "$($ref.Source)|$($ref.Name)" -Command $cmd -Hash $pr.Hash -Files $pr.Files -Label $ref.Name -Note 'моя'
+Check 'autostart trust added' ($res.Ok) $res.Message
+Reset-CgTrustCache
+$at = Test-CgAutorunTrust $ref
+Check 'autostart trust holds after reload' ($at -and $at.Ok) "$($at.Why)"
+Check 'trust view describes the files' (@(Get-CgTrustView | Where-Object { $_.Type -eq 'autorun' -and $_.Covers -match 'sweep\.ps1 \(отпечаток' }).Count -eq 1)
+$other = [PSCustomObject]@{ Source = 'Планировщик: \Other'; Name = '\Other'; Command = $cmd; Exe = $ps }
+Check 'same command in another task is not trusted' ($null -eq (Test-CgAutorunTrust $other))
+$f1 = New-CgFinding 'CRIT' 'Автозапуск' '[Задача] \Sweep' 'd' $ps -Target ([PSCustomObject]@{ Kind = 'task'; Source = $ref.Source; Path = $ref.Name; Name = $ref.Name; Command = $cmd; File = $ps })
+$f2 = New-CgFinding 'CRIT' 'Автозапуск' '[Задача] \Other' 'd' $ps -Target ([PSCustomObject]@{ Kind = 'task'; Source = $other.Source; Path = $other.Name; Name = $other.Name; Command = $cmd; File = $ps })
+$psTrust = Add-CgTrust -Type 'file' -Path $ps -Scope 'exact' -Note 'old habit'
+$out = @(Set-CgTrustOnFindings @($f1, $f2))
+Check 'trusted autostart finding becomes OK' ($out[0].Severity -eq 'OK') $out[0].Severity
+Check 'trusting powershell.exe does not cover other autostart scripts' ($out[1].Severity -eq 'CRIT') $out[1].Severity
+$null = Remove-CgTrust -Type 'file' -Key $psTrust.Entry.Key
+Start-Sleep -Milliseconds 50
+Add-Content -LiteralPath $scr 'Write-Output 2'
+$at = Test-CgAutorunTrust $ref
+Check 'changed script: trust stops and says why' ($at -and -not $at.Ok -and $at.Why -match 'изменился файл sweep\.ps1') "$($at.Ok) $($at.Why)"
+$ref2 = [PSCustomObject]@{ Source = $ref.Source; Name = $ref.Name; Command = "$cmd -Extra"; Exe = $ps }
+$at = Test-CgAutorunTrust $ref2
+Check 'changed command: trust stops and says why' ($at -and -not $at.Ok -and $at.Why -match 'изменилась команда') "$($at.Ok) $($at.Why)"
+$tp = Get-CgTrustPath
+(Get-Item -LiteralPath $tp).IsReadOnly = $true
+$res = Add-CgTrust -Type 'finding' -Key 'x|y' -Label 'y'
+(Get-Item -LiteralPath $tp).IsReadOnly = $false
+Check 'unsaved trust is reported, not claimed' (-not $res.Ok -and $res.Message -match 'не сохранился') "$($res.Ok) $($res.Message)"
+
 
 '--- protection truth: the guard''s report (3.3)'
 $isAdmin = Test-CgAdmin
