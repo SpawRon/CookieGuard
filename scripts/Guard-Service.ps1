@@ -81,17 +81,32 @@ function Show-CgToast {
 $script:LastDefenderOk = $true
 $script:LastAuditOk = $true
 $script:HealFailedAt = @{}
+$script:HealFails = @{}
 $script:FirstWatch = $true
+$script:AutoProtectOn = $false
+# Последние починки — их видно в окне на странице «Защита»
+$script:HealLog = New-Object System.Collections.ArrayList
+
+function Add-CgHealLog {
+    param([string]$Key, [string]$Name, [bool]$Ok, [bool]$Alarm, [string]$Note = '')
+    $null = $script:HealLog.Insert(0, [ordered]@{ At = (Get-Date).ToString('o'); Key = $Key; Name = $Name; Ok = $Ok; Alarm = $Alarm; Note = $Note })
+    while ($script:HealLog.Count -gt 12) { $script:HealLog.RemoveAt($script:HealLog.Count - 1) }
+}
 
 function Watch-Defenses {
+    param([string]$Reason = 'tick')
     $s = Get-CgSettings
+    $script:AutoProtectOn = [bool]$s.AutoProtect
     if ($s.AutoProtect) {
-        # Какие базы потеряли аудит, а какие просто новые — до починки
+        # Какие базы потеряли аудит, а какие просто новые — до починки.
+        # Этот же обход отвечает и проверке части «sacl» ниже (кэш на 5 с).
         $lostSacl = @()
-        try { $g0 = Get-CgCookieAuditGaps; if ($g0.Missing.Count) { $lostSacl = @(Get-CgCookieAuditLost $g0.Missing) } } catch { }
+        try { $g0 = Get-CgCookieAuditGaps -Fresh; if ($g0.Missing.Count) { $lostSacl = @(Get-CgCookieAuditLost $g0.Missing) } } catch { }
         foreach ($f in (Repair-CgProtection)) {
             if ($f.Key -eq 'sacl' -and $f.Ok -and -not $lostSacl.Count) {
                 Write-CgLog 'INFO' 'Под аудит взяты новые файлы браузеров (браузер пересохранил файл, новый профиль, ключ шифрования или приманка)'
+                Add-CgHealLog $f.Key $f.Name $true $false 'новые или пересохранённые браузером файлы'
+                $script:HealFails.Remove($f.Key)
                 continue
             }
             if ($f.Ok) {
@@ -105,8 +120,11 @@ function Watch-Defenses {
                 Write-CgLog $lvl $msg
                 Write-CgEventRecord (New-CgEvent $(if ($lvl -eq 'CRIT') { 'WARN' } else { 'INFO' }) 'Защита' $msg 'Автозащита сама вернула эту часть. Если её выключали не вы — это повод разобраться: вредоносы первым делом гасят наблюдение.') 'guard'
                 if ($alarm) { Show-CgToast 'CookieGuard' $msg 'CRIT' }
+                Add-CgHealLog $f.Key $f.Name $true $alarm $(if ($alarm -and $f.Key -eq 'sacl') { 'аудит сняли с: ' + (($lostSacl | Select-Object -First 3) -join ', ') } else { '' })
                 $script:HealFailedAt.Remove($f.Key)
+                $script:HealFails.Remove($f.Key)
             } else {
+                $script:HealFails[$f.Key] = (Get-Date).ToString('o')
                 # Неудачу пишем раз в час, а не каждую минуту
                 $last = $script:HealFailedAt[$f.Key]
                 if (-not $last -or ((Get-Date) - $last).TotalMinutes -ge 60) {
@@ -144,6 +162,14 @@ function Watch-Defenses {
         }
         $script:LastDefenderOk = $defOk
     } catch { }
+
+    # Что видит сторож — для окна, которое без прав этого не видит
+    try {
+        $null = Write-CgProtectReport -Reason $Reason -CodeStamp $codeStamp -Healed @($script:HealLog) -Extra @{
+            KeyReaudits = $script:CgKeyReaudits
+            HealFails   = @($script:HealFails.Keys)
+        }
+    } catch { Write-CgLog 'WARN' ("Отчёт о защите не записан: $($_.Exception.Message)") }
 }
 
 # Обновление заменило код — работать дальше на старом нельзя: новая
@@ -180,6 +206,12 @@ function Try-AutoNeutralize {
 # ------------------------------------------------------------
 $hbPath = Get-CgHeartbeatPath
 $codeStamp = Get-CgCodeStamp
+
+# Ухо для просьб окна «проверь и почини сейчас» (lib\Protect.ps1)
+$script:HealSignal = New-CgHealSignal
+$script:HealServedAt = [datetime]::MinValue
+if (-not $script:HealSignal) { Write-CgLog 'WARN' 'Событие для просьб окна не создано: «Починить» без прав администратора будет просить повышения' }
+
 function Write-CgHeartbeat {
     $t = '{0}|v2|{1}|{2}' -f (Get-Date).ToString('o'), $PID, $codeStamp
     try { [IO.File]::WriteAllText($hbPath, $t, [Text.UTF8Encoding]::new($false)) } catch { }
@@ -187,6 +219,7 @@ function Write-CgHeartbeat {
 Write-CgHeartbeat
 
 $state = New-CgMonitorState -Persist
+$script:KeyLoggedAt = [datetime]::MinValue
 $lastWatch = (Get-Date).AddMinutes(-5)
 $lastBeat = Get-Date
 $lastCode = Get-Date
@@ -206,10 +239,36 @@ while ($true) {
     # отметка "я жив" — по ней наблюдатель и окно понимают, что сторож работает
     if (((Get-Date) - $lastBeat).TotalSeconds -ge 20) { Write-CgHeartbeat; $lastBeat = Get-Date }
 
-    if (((Get-Date) - $lastWatch).TotalSeconds -ge 60) {
-        try { Watch-Defenses } catch { Write-CgLog 'WARN' ("Сбой проверки защиты: $($_.Exception.Message)") }
+    # Просьба окна: проверить и починить сейчас, а не через минуту.
+    # Не чаще раза в восемь секунд: подать событие может любой, и
+    # заставить сторожа крутить проверку без перерыва нельзя.
+    $asked = $false
+    try { if ($script:HealSignal) { $asked = $script:HealSignal.WaitOne(0) } } catch { }
+    if ($asked -and ((Get-Date) - $script:HealServedAt).TotalSeconds -ge 8) {
+        $script:HealServedAt = Get-Date
+        Write-CgLog 'INFO' 'Окно попросило проверить защиту сейчас'
+        try { Watch-Defenses 'request' } catch { Write-CgLog 'WARN' ("Сбой проверки защиты: $($_.Exception.Message)") }
         $lastWatch = Get-Date
         Write-CgHeartbeat; $lastBeat = Get-Date
+    }
+
+    if (((Get-Date) - $lastWatch).TotalSeconds -ge 60) {
+        $why = $(if ($script:FirstWatch) { 'start' } else { 'tick' })
+        try { Watch-Defenses $why } catch { Write-CgLog 'WARN' ("Сбой проверки защиты: $($_.Exception.Message)") }
+        $lastWatch = Get-Date
+        Write-CgHeartbeat; $lastBeat = Get-Date
+    }
+
+    # Ключ шифрования: Local State, пересохранённый браузером, —
+    # обратно под аудит на этом же такте, а не через минуту
+    if ($script:AutoProtectOn) {
+        try {
+            $n = Invoke-CgKeyWatch $state.Targets
+            if ($n -and ((Get-Date) - $script:KeyLoggedAt).TotalMinutes -ge 60) {
+                Write-CgLog 'INFO' "Local State пересохранён браузером — аудит возвращён сразу (всего с запуска сторожа: $script:CgKeyReaudits)"
+                $script:KeyLoggedAt = Get-Date
+            }
+        } catch { }
     }
 
     if (((Get-Date) - $lastCode).TotalSeconds -ge 30) {

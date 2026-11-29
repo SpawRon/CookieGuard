@@ -11,11 +11,21 @@ $ErrorActionPreference = 'SilentlyContinue'
 $script:SigCache  = @{}
 $script:HashCache = @{}
 
+# Версия программы. Та же строка стоит в scripts\Install.ps1 ($Version):
+# её видно в «Приложениях и возможностях», а эту — в окне и в отчёте
+# сторожа, по ней окно понимает, с каким сторожем говорит.
+$script:CgAppVersion = '3.3.0'
+
 # ---------- базовое ----------
 
+# Права процесса за его жизнь не меняются, а спрашивают о них десятки
+# раз на каждый опрос частей защиты.
+$script:CgIsAdmin = $null
 function Test-CgAdmin {
+    if ($null -ne $script:CgIsAdmin) { return $script:CgIsAdmin }
     $id = [Security.Principal.WindowsIdentity]::GetCurrent()
-    return ([Security.Principal.WindowsPrincipal]$id).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    $script:CgIsAdmin = ([Security.Principal.WindowsPrincipal]$id).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    return $script:CgIsAdmin
 }
 
 function Get-CgRoot { return (Split-Path -Parent $PSScriptRoot) }
@@ -198,6 +208,73 @@ function Set-CgSetting {
     try { Save-CgSettings $s; return $true } catch { return $false }
 }
 
+# ---------- настройки окна: у каждого человека свои ----------
+#
+# Установленная программа держит данные в ProgramData, куда без прав
+# администратора писать нельзя. Окно же обычно запущено без них — и
+# язык, масштаб, «монитор включён» молча не запоминались: выбрал
+# английский, перезапустил — снова русский. То, что касается только
+# окна, теперь живёт в профиле человека (%APPDATA%\CookieGuard), а
+# общее для сторожа (автозащита, авто-карантин) — по-прежнему в
+# state\settings.json. Прежний выбор из общего файла читается, пока
+# своего нет: после обновления ничего не сбрасывается.
+function Get-CgPrefsPath {
+    $base = [Environment]::GetFolderPath('ApplicationData')
+    if (-not $base -or (Test-CgIsSystem)) { return '' }
+    return (Join-Path $base 'CookieGuard\window.json')
+}
+
+function Get-CgPrefs {
+    $h = [ordered]@{}
+    $p = Get-CgPrefsPath
+    if ($p -and (Test-Path -LiteralPath $p)) {
+        try {
+            $j = [IO.File]::ReadAllText($p) | ConvertFrom-Json -ErrorAction Stop
+            foreach ($pr in $j.PSObject.Properties) { $h[$pr.Name] = $pr.Value }
+        } catch { }
+    }
+    return $h
+}
+
+function Get-CgPref {
+    param([string]$Name, $Default = $null)
+    $h = Get-CgPrefs
+    if ($h.Contains($Name)) { return $h[$Name] }
+    try {
+        $s = Get-CgSettings
+        if ($s.PSObject.Properties[$Name]) { return $s.$Name }
+    } catch { }
+    return $Default
+}
+
+function Set-CgPref {
+    param([string]$Name, $Value)
+    $p = Get-CgPrefsPath
+    if (-not $p) { return (Set-CgSetting $Name $Value) }
+    $h = Get-CgPrefs
+    $h[$Name] = $Value
+    try {
+        $d = Split-Path -Parent $p
+        if (-not (Test-Path -LiteralPath $d)) { $null = New-Item -ItemType Directory -Path $d -Force -ErrorAction Stop }
+        return (Write-CgFileAtomic $p (([PSCustomObject]$h) | ConvertTo-Json -Depth 4))
+    } catch { return $false }
+}
+
+# Можно ли этому процессу писать в общие данные (state\)
+$script:CgDataWritable = $null
+function Test-CgDataWritable {
+    if ($null -ne $script:CgDataWritable) { return $script:CgDataWritable }
+    $ok = $false
+    try {
+        $f = Join-Path (Get-CgDir 'state') ('.w-' + [Guid]::NewGuid().ToString('N').Substring(0, 6))
+        [IO.File]::WriteAllText($f, 'x')
+        Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue
+        $ok = $true
+    } catch { }
+    $script:CgDataWritable = $ok
+    return $ok
+}
+
 # ---------- чьи профили смотреть ----------
 #
 # Сторож работает от SYSTEM, и для него %LOCALAPPDATA% — это профиль
@@ -315,6 +392,51 @@ function Get-CgTargetFiles {
                  Where-Object { $names -contains $_.Name }
         foreach ($f in $files) {
             $out += [PSCustomObject]@{ Browser = $b.Name; Path = $f.FullName; Exe = $b.Exe }
+        }
+    }
+    return $out
+}
+
+# ---------- профиль браузера или его копия ----------
+
+function Get-CgProfileRoot {
+    param([string]$File)
+    $d = Split-Path -Parent $File
+    for ($i = 0; $i -lt 3 -and $d; $i++) {
+        if (Test-Path -LiteralPath (Join-Path $d 'Local State') -PathType Leaf) { return $d }
+        $d = Split-Path -Parent $d
+    }
+    return ''
+}
+
+# Признаки того, что профиль скопирован, а не создан браузером.
+# Содержимое не читаем — только время и размер:
+#  - время записи раньше времени создания: копия уносит время записи
+#    оригинала, а время создания у неё новое;
+#  - файл старше своей папки профиля: копия с сохранёнными временами
+#    (robocopy /COPY:DAT) несёт и старое время создания, а папку под
+#    неё завели только что.
+#
+# -Files — уже найденные базы профиля: проверка системы находит их сама,
+# и обходить каждый из сотен профилей в Temp второй раз незачем.
+function Get-CgProfileCopyMarks {
+    param([string]$Udd, [object[]]$Files = $null)
+    $out = @()
+    $root = $null
+    try { $root = Get-Item -LiteralPath $Udd -Force -ErrorAction Stop } catch { return $out }
+    if ($null -ne $Files) {
+        $files = @($Files)
+        try { $files += Get-Item -LiteralPath (Join-Path $Udd 'Local State') -Force -ErrorAction Stop } catch { }
+    } else {
+        $files = @(Get-ChildItem -LiteralPath $Udd -Recurse -Depth 3 -File -Force -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -in @('Cookies', 'Login Data', 'Web Data', 'Local State') })
+    }
+    foreach ($f in $files) {
+        $rel = $f.FullName.Substring($Udd.Length).TrimStart('\')
+        if ($f.LastWriteTime -lt $f.CreationTime.AddSeconds(-2)) {
+            $out += "$rel — изменён $($f.LastWriteTime.ToString('dd.MM HH:mm')), а создан $($f.CreationTime.ToString('dd.MM HH:mm:ss'))"
+        } elseif ($f.CreationTime -lt $root.CreationTime.AddMinutes(-1)) {
+            $out += "$rel — создан $($f.CreationTime.ToString('dd.MM HH:mm')), раньше своей папки ($($root.CreationTime.ToString('dd.MM HH:mm')))"
         }
     }
     return $out

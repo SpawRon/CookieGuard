@@ -161,10 +161,26 @@ function Get-CgAntivirusDiag {
 
 function Invoke-CgDiagnose {
     $d = @()
+    $admin = Test-CgAdmin
+    # Без прав окно само не видит политику аудита, журнал безопасности и
+    # задачи SYSTEM. Раньше разбор называл это помехами («auditpol не
+    # отвечает», «журнал недоступен») — при работающей защите. Сторож
+    # видит всё это от SYSTEM, и его свежий ответ — тоже ответ.
+    $rep = $null
+    if (-not $admin -and (Get-Command Read-CgProtectReport -ErrorAction SilentlyContinue)) { $rep = Read-CgProtectReport }
+    function Get-GuardSays([string]$Key) {
+        if ($rep -and $rep.Parts.ContainsKey($Key)) { return $rep.Parts[$Key] }
+        return $null
+    }
 
     # ---- 1. права ----
-    if (Test-CgAdmin) {
+    if ($admin) {
         $d += New-CgDiag 'OK' 'Права администратора' 'есть'
+    } elseif ($rep) {
+        $d += New-CgDiag 'OK' 'Права администратора' 'нет — и для наблюдения не нужны' (
+            'Окно смотрит глазами сторожа: он работает от SYSTEM, раз в минуту проверяет каждую часть защиты, ' +
+            'возвращает выключенное и отвечает окну (state\protect-status.json). Права администратора нужны, только чтобы ' +
+            'включить или выключить автозащиту, поставить сторожа заново или отправить файл в карантин.')
     } else {
         $d += New-CgDiag 'CRIT' 'Права администратора' 'нет' (
             'Аудит, журнал запусков и сторож меняют настройки Windows и без прав администратора ' +
@@ -176,7 +192,14 @@ function Invoke-CgDiagnose {
     $fsGuid = '{0CCE921D-69AE-11D9-BED3-505054503030}'
     $pcGuid = '{0CCE922B-69AE-11D9-BED3-505054503030}'
     $fs = Get-CgAuditPolState $fsGuid
-    if (-not $fs.Ok) {
+    $gFs = Get-GuardSays 'fsaudit'
+    if (-not $fs.Ok -and -not $admin -and $gFs) {
+        if ($gFs.On -eq $true) { $d += New-CgDiag 'OK' 'Политика аудита файловой системы' 'включена (по данным сторожа)' }
+        else { $d += New-CgDiag 'WARN' 'Политика аудита файловой системы' 'выключена (по данным сторожа)' 'Сторож возвращает её сам, пока включена автозащита. Если она так и остаётся выключенной — её перекрывает групповая политика, смотрите следующий пункт.' }
+        $gPc = Get-GuardSays 'procaudit'
+        if ($gPc -and $gPc.On -eq $true) { $d += New-CgDiag 'OK' 'Аудит запуска программ' 'включён (по данным сторожа)' }
+        else { $d += New-CgDiag 'INFO' 'Аудит запуска программ' 'выключен или не известен' 'Включается вместе с автозащитой.' }
+    } elseif (-not $fs.Ok) {
         $d += New-CgDiag 'CRIT' 'Средство auditpol' 'не отвечает' (
             "Windows не дала опросить политику аудита: $($fs.Text)`n" +
             'Без auditpol включить аудит доступа к файлам нельзя. Такое бывает на сильно урезанных ' +
@@ -230,7 +253,10 @@ function Invoke-CgDiagnose {
 
     # ---- 5. журнал безопасности ----
     $sec = & wevtutil gl Security 2>&1
-    if ($LASTEXITCODE -eq 0) {
+    $gLog = Get-GuardSays 'seclog'
+    if ($LASTEXITCODE -ne 0 -and -not $admin -and $gLog) {
+        $d += New-CgDiag 'OK' 'Журнал безопасности' ("читает сторож; " + $(if ($gLog.Note) { "размер $($gLog.Note)" } else { 'размер не известен' })) 'Без прав администратора журнал безопасности закрыт для окна — его читает сторож от SYSTEM и пишет найденное в свою летопись.'
+    } elseif ($LASTEXITCODE -eq 0) {
         $max = @($sec | Where-Object { $_ -match 'maxSize' } | Select-Object -First 1)
         $mb = ''
         if ($max.Count -and $max[0] -match '(\d+)') { $mb = [int]([int64]$matches[1] / 1MB) }
@@ -280,9 +306,15 @@ function Invoke-CgDiagnose {
         Remove-Item -LiteralPath $probe -Force -ErrorAction SilentlyContinue
         $d += New-CgDiag 'OK' 'Папка данных' "доступна на запись: $dataRoot"
     } catch {
-        $d += New-CgDiag 'CRIT' 'Папка данных' "нет записи: $dataRoot" (
-            'Сюда пишутся эталон, список доверенных и карантин. Без записи почти ничего не сохранится. ' +
-            'Запустите программу от имени администратора.')
+        if (-not $admin -and $rep) {
+            $d += New-CgDiag 'INFO' 'Папка данных' "только чтение: $dataRoot" (
+                'Так и задумано: общие данные пишут сторож и окно с правами администратора, чтобы вредонос без прав ' +
+                'не мог подменить список доверенных. Язык, масштаб и прочие настройки окна хранятся в вашем профиле.')
+        } else {
+            $d += New-CgDiag 'CRIT' 'Папка данных' "нет записи: $dataRoot" (
+                'Сюда пишутся эталон, список доверенных и карантин. Без записи почти ничего не сохранится. ' +
+                'Запустите программу от имени администратора.')
+        }
     }
 
     return @($d)

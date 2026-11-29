@@ -63,9 +63,15 @@ function Register-CgWatchdogTask {
     Register-ScheduledTask -TaskName $script:CgTaskDog -Action $action -Trigger @($t1, $t2) -Principal $principal -Settings $settings -Force -ErrorAction Stop | Out-Null
 }
 
+# Задачу от SYSTEM без прав администратора не видно вовсе: Windows
+# отвечает «не найдено», как будто её нет. Окно без прав так и
+# говорило «сторож не стоит», пока тот работал. Теперь «не нашёл» без
+# прав — это «узнать нельзя» ($null), а ответ даёт сам сторож.
 function Test-CgTask {
     param([string]$Name)
-    try { return [bool](Get-ScheduledTask -TaskName $Name -ErrorAction Stop) } catch { return $false }
+    try { return [bool](Get-ScheduledTask -TaskName $Name -ErrorAction Stop) } catch { }
+    if (-not (Test-CgAdmin)) { return $null }
+    return $false
 }
 
 # Отметка «жив»: «время|v2|PID|метка кода». Старый сторож писал только
@@ -289,16 +295,28 @@ function Get-CgCookieAuditLost {
     return $lost
 }
 
+# Один обход на круг проверки. Сторож раз в минуту спрашивал одно и то
+# же трижды: до починки, в самой проверке части и в починке — и каждый
+# раз заново перебирал папки всех профилей и читал правила 21 файла.
+# Ответ живёт пять секунд; после починки его берут заново (-Fresh).
+$script:CgGapCache = $null
+$script:CgGapCacheAt = [datetime]::MinValue
+
 function Get-CgCookieAuditGaps {
-    $all = Get-CgCookieAuditFiles
-    $gaps = @(); $unknown = $false
+    param([switch]$Fresh)
+    if (-not $Fresh -and $script:CgGapCache -and ((Get-Date) - $script:CgGapCacheAt).TotalSeconds -lt 5) { return $script:CgGapCache }
+    $all = @(Get-CgCookieAuditFiles)
+    $gaps = @(); $unknown = $false; $files = @()
     foreach ($t in $all) {
         $r = Test-CgFileAudited $t.Path
+        $files += [PSCustomObject]@{ Path = $t.Path; Browser = $t.Browser; Audited = $r }
         if ($null -eq $r) { $unknown = $true; continue }
         if ($r) { $script:CgAuditSeen[$t.Path.ToLowerInvariant()] = Get-CgWriteTicks $t.Path }
         else { $gaps += $t.Path }
     }
-    return [PSCustomObject]@{ Total = $all.Count; Missing = $gaps; Unknown = $unknown }
+    $script:CgGapCache = [PSCustomObject]@{ Total = $all.Count; Missing = $gaps; Unknown = $unknown; Files = $files }
+    $script:CgGapCacheAt = Get-Date
+    return $script:CgGapCache
 }
 
 function Set-CgCookieAuditRules {
@@ -315,13 +333,19 @@ function Set-CgCookieAuditRules {
             $ok++
         } catch { }
     }
-    # список для монитора и для снятия
+    # список для монитора и для снятия — переписываем, только если
+    # в нём прибавилось: Local State возвращается под аудит часто
     try {
         $f = Join-Path (Get-CgDir 'state') 'audited-files.txt'
         $have = @()
         if (Test-Path -LiteralPath $f) { $have = @(Get-Content -LiteralPath $f -Encoding UTF8) }
-        @($have + $Paths) | Where-Object { $_ } | Sort-Object -Unique | Set-Content -LiteralPath $f -Encoding UTF8
+        $known = @{}
+        foreach ($h in $have) { if ($h) { $known[$h.ToLowerInvariant()] = $true } }
+        if (@($Paths | Where-Object { $_ -and -not $known.ContainsKey($_.ToLowerInvariant()) }).Count) {
+            @($have + $Paths) | Where-Object { $_ } | Sort-Object -Unique | Set-Content -LiteralPath $f -Encoding UTF8
+        }
     } catch { }
+    $script:CgGapCache = $null
     return $ok
 }
 
@@ -362,7 +386,7 @@ function Get-CgProtectParts {
             Name = 'Под аудитом все базы cookie и паролей'
             Why  = 'Всех профилей всех браузеров. Пересозданный браузером файл и новый профиль берутся под наблюдение сами.'
             Test = { $g = Get-CgCookieAuditGaps; if ($g.Unknown -and -not $g.Missing.Count) { $null } elseif ($g.Total -eq 0) { $false } else { -not $g.Missing.Count } }
-            Heal = { $g = Get-CgCookieAuditGaps; if ($g.Missing.Count) { $null = Set-CgCookieAuditRules $g.Missing }; $g2 = Get-CgCookieAuditGaps; ($g2.Total -gt 0 -and -not $g2.Missing.Count) } }
+            Heal = { $g = Get-CgCookieAuditGaps; if ($g.Missing.Count) { $null = Set-CgCookieAuditRules $g.Missing }; $g2 = Get-CgCookieAuditGaps -Fresh; ($g2.Total -gt 0 -and -not $g2.Missing.Count) } }
         [PSCustomObject]@{ Key = 'procaudit'; Core = $false
             Name = 'Журнал запуска программ с командной строкой'
             Why  = 'Событие 4688: что запустилось, с какими аргументами и кто его вызвал.'
@@ -406,14 +430,251 @@ function Test-CgLogWritable {
     } catch { return $null }
 }
 
+# Состояние частей. Окно без прав администратора само видит меньше
+# половины: задачи SYSTEM, политику аудита, правила аудита на файлах,
+# журнал безопасности. Всё это видит сторож — он работает от SYSTEM и
+# раз в минуту кладёт свой ответ в state\protect-status.json. Окно
+# берёт его ответ там, где своего нет, и говорит, чей это ответ:
+#   Source = local — проверено здесь;
+#            guard — ответ сторожа (Age — сколько секунд ему);
+#            none  — узнать неоткуда.
+#
+# -LocalOnly — только свои проверки (так спрашивает сам сторож).
 function Get-CgProtectStatus {
+    param([switch]$LocalOnly)
+    $rep = $null
+    if (-not $LocalOnly) { $rep = Read-CgProtectReport }
+    $admin = Test-CgAdmin
     $out = @()
     foreach ($p in (Get-CgProtectParts)) {
         $v = $null
         try { $v = & $p.Test } catch { $v = $null }
-        $out += [PSCustomObject]@{ Key = $p.Key; Name = $p.Name; Why = $p.Why; Core = $p.Core; On = $v; CanHeal = [bool]$p.Heal }
+        $src = 'local'; $note = ''; $age = $null
+        $blind = ($null -eq $v)
+        if ($blind -and $rep -and $rep.Parts.ContainsKey($p.Key)) {
+            $g = $rep.Parts[$p.Key]
+            $v = $g.On; $src = 'guard'; $note = $g.Note; $age = [int]$rep.Age
+        } elseif ($null -eq $v) {
+            $src = 'none'
+        }
+        if ($src -eq 'local') { $note = Get-CgPartNote $p.Key }
+        $out += [PSCustomObject]@{ Key = $p.Key; Name = $p.Name; Why = $p.Why; Core = $p.Core; On = $v; CanHeal = [bool]$p.Heal
+                                   Source = $src; Note = $note; Age = $age; Admin = $admin }
     }
     return $out
+}
+
+# Короткая подпись к части: сколько файлов, какой размер, кто на связи.
+# Только то, что уже посчитано: второй обход файлов ради подписи не нужен.
+function Get-CgPartNote {
+    param([string]$Key)
+    try {
+        switch ($Key) {
+            'sacl' {
+                $g = $script:CgGapCache
+                if (-not $g -or $g.Unknown) { return '' }
+                return ('{0} из {1}' -f ($g.Total - @($g.Missing).Count), $g.Total)
+            }
+            'seclog' {
+                $s = Get-CgSecLogSize
+                if ($null -eq $s) { return '' }
+                return ('{0} МБ' -f [int]($s / 1MB))
+            }
+            'agents' {
+                if (-not (Get-Command Get-CgAgentsReport -ErrorAction SilentlyContinue)) { return '' }
+                $r = Get-CgAgentsReport
+                if (-not $r.At) { return '' }
+                return ('{0} из {1} на связи' -f @($r.Agents | Where-Object { -not $_.Silent }).Count, @($r.Agents).Count)
+            }
+            'alive' {
+                $gi = Get-CgGuardInfo
+                if ($gi.Alive) { return ('отметился {0} с назад' -f [int]$gi.Age) }
+            }
+        }
+    } catch { }
+    return ''
+}
+
+# ------------------------------------------------------------
+#  Отчёт сторожа и просьба «проверь сейчас»
+#
+#  Сторож пишет, что видит он сам, раз в минуту и по просьбе окна.
+#  Просьба — именованное событие, которое может подать любой вошедший
+#  человек: «Починить» без прав администратора больше не упирается в
+#  окно UAC, если чинить умеет сторож. Попросить можно только одно —
+#  проверить и вернуть то, что сторож возвращает и так раз в минуту.
+#  Ни параметров, ни команд через событие не передать.
+# ------------------------------------------------------------
+$script:CgHealEventName = 'Global\CookieGuard.HealNow'
+$script:CgReportMaxAge = 150
+
+function Get-CgProtectReportPath { Join-Path (Get-CgDir 'state') 'protect-status.json' }
+
+# Сторож: создать событие, которое может подать обычный пользователь.
+# Создавать объекты в Global\ обычный пользователь не может, так что
+# подменить событие своим нельзя.
+function New-CgHealSignal {
+    param([string]$Name = $script:CgHealEventName)
+    try {
+        $sec = New-Object System.Security.AccessControl.EventWaitHandleSecurity
+        $full = [System.Security.AccessControl.EventWaitHandleRights]::FullControl
+        $sig  = [System.Security.AccessControl.EventWaitHandleRights]'Modify, Synchronize'
+        $allow = [System.Security.AccessControl.AccessControlType]::Allow
+        foreach ($sid in @('S-1-5-18', 'S-1-5-32-544')) {
+            $sec.AddAccessRule((New-Object System.Security.AccessControl.EventWaitHandleAccessRule((New-Object System.Security.Principal.SecurityIdentifier $sid), $full, $allow)))
+        }
+        # Authenticated Users: подать событие, и только
+        $sec.AddAccessRule((New-Object System.Security.AccessControl.EventWaitHandleAccessRule((New-Object System.Security.Principal.SecurityIdentifier 'S-1-5-11'), $sig, $allow)))
+        $created = $false
+        return [System.Threading.EventWaitHandle]::new($false, [System.Threading.EventResetMode]::AutoReset, $Name, [ref]$created, $sec)
+    } catch { return $null }
+}
+
+# Окно: попросить сторожа проверить и починить сейчас.
+# $false — сторожа нет или он старой версии и события не создаёт.
+function Send-CgHealRequest {
+    param([string]$Name = $script:CgHealEventName)
+    try {
+        $h = [System.Threading.EventWaitHandle]::OpenExisting($Name, [System.Security.AccessControl.EventWaitHandleRights]'Modify, Synchronize')
+        try { return [bool]$h.Set() } finally { $h.Dispose() }
+    } catch { return $false }
+}
+
+# Есть ли у сторожа ухо для просьб (сторож 3.3 и новее)
+function Test-CgHealSignal {
+    param([string]$Name = $script:CgHealEventName)
+    try {
+        $h = [System.Threading.EventWaitHandle]::OpenExisting($Name, [System.Security.AccessControl.EventWaitHandleRights]::Synchronize)
+        $h.Dispose(); return $true
+    } catch [System.UnauthorizedAccessException] { return $true } catch { return $false }
+}
+
+function Write-CgProtectReport {
+    param([string]$Reason = 'tick', $Healed = @(), [int64]$CodeStamp = 0, [hashtable]$Extra = $null)
+    $parts = @(Get-CgProtectStatus -LocalOnly)
+    $g = $script:CgGapCache
+    if (-not $g) { $g = Get-CgCookieAuditGaps }
+    $o = [ordered]@{
+        Schema      = 1
+        At          = (Get-Date).ToString('o')
+        Pid         = $PID
+        CodeStamp   = $CodeStamp
+        App         = $script:CgAppVersion
+        Reason      = $Reason
+        AutoProtect = [bool](Get-CgSettings).AutoProtect
+        Parts       = @($parts | ForEach-Object { [ordered]@{ Key = $_.Key; On = $_.On; Note = "$($_.Note)" } })
+        Files       = @(@($g.Files) | ForEach-Object { [ordered]@{ Path = $_.Path; Browser = $_.Browser; Audited = $_.Audited } })
+        Healed      = @($Healed)
+    }
+    if ($Extra) { foreach ($k in $Extra.Keys) { $o[$k] = $Extra[$k] } }
+    $json = ConvertTo-Json -InputObject ([PSCustomObject]$o) -Depth 5
+    return (Write-CgFileAtomic (Get-CgProtectReportPath) $json)
+}
+
+# Ответ сторожа, если он свежий. Старше двух с половиной минут — уже
+# не ответ: сторож пишет раз в минуту, и молчание само о чём-то говорит.
+function Read-CgProtectReport {
+    param([int]$MaxAge = $script:CgReportMaxAge, [switch]$AnyAge)
+    $p = Get-CgProtectReportPath
+    if (-not (Test-Path -LiteralPath $p)) { return $null }
+    try {
+        $fs = New-Object IO.FileStream($p, [IO.FileMode]::Open, [IO.FileAccess]::Read, ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
+        try { $txt = (New-Object IO.StreamReader($fs, [Text.Encoding]::UTF8)).ReadToEnd() } finally { $fs.Dispose() }
+        $j = $txt | ConvertFrom-Json -ErrorAction Stop
+        $at = [datetime]::Parse("$($j.At)", [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind).ToLocalTime()
+        $age = ((Get-Date) - $at).TotalSeconds
+        if (-not $AnyAge -and ($age -gt $MaxAge -or $age -lt -60)) { return $null }
+        $parts = @{}
+        foreach ($x in @($j.Parts)) { if ($x.Key) { $parts["$($x.Key)"] = [PSCustomObject]@{ On = $x.On; Note = "$($x.Note)" } } }
+        return [PSCustomObject]@{
+            At = $at; Age = $age; Pid = [int]$j.Pid; App = "$($j.App)"; Reason = "$($j.Reason)"
+            AutoProtect = [bool]$j.AutoProtect; Parts = $parts
+            Files = @($j.Files); Healed = @($j.Healed); KeyReaudits = [int]$j.KeyReaudits
+        }
+    } catch { return $null }
+}
+
+# Базы cookie и паролей поштучно: браузер, профиль, что это, под аудитом
+# ли. Своё чтение правил — только с правами администратора; без них —
+# ответ сторожа; нет и его — список без состояния.
+function Get-CgAuditFileView {
+    $src = 'none'; $age = $null
+    $files = @()
+    if (Test-CgAdmin) {
+        $g = Get-CgCookieAuditGaps
+        if (-not $g.Unknown) { $files = @($g.Files); $src = 'local' }
+    }
+    if ($src -eq 'none') {
+        $rep = Read-CgProtectReport
+        if ($rep -and @($rep.Files).Count) { $files = @($rep.Files); $src = 'guard'; $age = [int]$rep.Age }
+    }
+    if ($src -eq 'none') {
+        $files = @(Get-CgCookieAuditFiles | ForEach-Object { [PSCustomObject]@{ Path = $_.Path; Browser = $_.Browser; Audited = $null } })
+    }
+    $rows = @()
+    foreach ($f in $files) {
+        $path = "$($f.Path)"
+        $leaf = Split-Path -Leaf $path
+        $what = switch -regex ($leaf) {
+            '^(Cookies|cookies\.sqlite)$'          { 'cookie'; break }
+            '^(Login Data|logins\.json|key4\.db)$' { 'пароли'; break }
+            '^Local State$'                        { 'ключ шифрования'; break }
+            default                                { $leaf }
+        }
+        $prof = ''
+        if ($path -match '(?i)\\User Data\\([^\\]+)\\') { $prof = $matches[1] }
+        elseif ($path -match '(?i)\\Profiles\\([^\\]+)\\') { $prof = $matches[1] }
+        elseif ($path -match '(?i)\\Opera Software\\([^\\]+)\\') { $prof = $matches[1] }
+        if ($leaf -eq 'Local State') { $prof = 'весь браузер' }
+        $state = $(if ($f.Audited -eq $true) { 'под аудитом' } elseif ($f.Audited -eq $false) { 'без аудита' } else { 'не видно' })
+        $sev = $(if ($f.Audited -eq $true) { 'OK' } elseif ($f.Audited -eq $false) { 'WARN' } else { 'INFO' })
+        $wt = ''
+        try { $wt = [IO.File]::GetLastWriteTime($path).ToString('dd.MM HH:mm') } catch { }
+        $rows += [PSCustomObject]@{
+            Browser = "$($f.Browser)"; Profile = $prof; What = $what; File = $leaf; Path = $path
+            Audited = $f.Audited; State = $state; Severity = $sev
+            Order = @{ 'WARN' = 0; 'INFO' = 1; 'OK' = 2 }[$sev]; Written = $wt
+            Title = ('{0} · {1} · {2}' -f $f.Browser, $prof, $what); Query = $leaf; Hash = ''
+            Detail = "Файл: $path`nБраузер: $($f.Browser)`nПрофиль: $prof`nЧто хранит: $what`nСостояние: $state`nИзменён: $wt"
+        }
+    }
+    return [PSCustomObject]@{ Rows = @($rows | Sort-Object Order, Browser, Profile, What); Source = $src; Age = $age }
+}
+
+# ------------------------------------------------------------
+#  Ключ шифрования без провалов
+#
+#  Chrome сохраняет Local State подменой файла, и правило аудита
+#  уходит вместе со старым файлом — каждые несколько минут, пока
+#  браузер открыт. Раньше сторож возвращал его раз в минуту, и до
+#  минуты ключ, которым расшифровываются cookie, читался без следа.
+#  Теперь сторож смотрит на время записи Local State на каждом такте
+#  (полторы секунды) и возвращает правило сразу. Содержимое не
+#  читается — только время записи и правила аудита.
+# ------------------------------------------------------------
+$script:CgKeyWatch = @{}
+$script:CgKeyReaudits = 0
+
+function Invoke-CgKeyWatch {
+    param($Targets)
+    $n = 0
+    foreach ($t in @($Targets | Where-Object { $_.Path -match '\\Local State$' })) {
+        $k = $t.Path.ToLowerInvariant()
+        $w = Get-CgWriteTicks $t.Path
+        if (-not $w) { continue }
+        if ($script:CgKeyWatch[$k] -eq $w) { continue }
+        $first = -not $script:CgKeyWatch.ContainsKey($k)
+        $script:CgKeyWatch[$k] = $w
+        if ($first) { continue }
+        if ((Test-CgFileAudited $t.Path) -eq $false) {
+            if ((Set-CgCookieAuditRules @($t.Path)) -gt 0) {
+                $script:CgAuditSeen[$k] = Get-CgWriteTicks $t.Path
+                $script:CgKeyReaudits++
+                $n++
+            }
+        }
+    }
+    return $n
 }
 
 # Включить то, что выключено. Возвращает, что пришлось чинить.
