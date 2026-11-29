@@ -20,7 +20,7 @@
         <Setter.Value>
           <ControlTemplate TargetType="ListBoxItem">
             <TextBlock Text="{TemplateBinding Content}" Foreground="{StaticResource Muted}" FontSize="10.5"
-                       FontFamily="{StaticResource FontDisplay}" Margin="44,18,0,8"/>
+                       FontFamily="{StaticResource FontDisplay}" Margin="44,14,0,6"/>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
@@ -200,18 +200,41 @@
         <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
           <TextBlock x:Name="ChipAdmin" Text="" Style="{StaticResource Sub}" FontFamily="{StaticResource FontDisplay}"
                      FontSize="11" VerticalAlignment="Center" Margin="0,0,14,0"/>
-          <Border CornerRadius="2" Padding="10,3" Margin="0,0,8,0" BorderBrush="{StaticResource Line}" BorderThickness="1">
-            <TextBlock x:Name="ChipAudit" Text="" FontFamily="{StaticResource FontDisplay}" FontSize="11" VerticalAlignment="Center"/>
-          </Border>
-          <Border CornerRadius="2" Padding="10,3" Margin="0,0,14,0" BorderBrush="{StaticResource Line}" BorderThickness="1">
+          <!-- 3.3: плашки — кнопки. Первая говорит о защите целиком (а не
+               об одном аудите, который без прав администратора и не
+               виден) и ведёт на «Защиту»; вторая — на монитор. -->
+          <Button x:Name="ChipProtBtn" Style="{StaticResource ChipBtn}" Margin="0,0,8,0">
+            <StackPanel Orientation="Horizontal">
+              <Rectangle x:Name="ChipProtDot" Width="6" Height="6" Fill="{StaticResource Muted}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+              <TextBlock x:Name="ChipAudit" Text="" FontFamily="{StaticResource FontDisplay}" FontSize="11" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Button>
+          <Button x:Name="ChipMonBtn" Style="{StaticResource ChipBtn}" Margin="0,0,14,0">
             <TextBlock x:Name="ChipMon" Text="" FontFamily="{StaticResource FontDisplay}" FontSize="11" VerticalAlignment="Center"/>
-          </Border>
+          </Button>
           <Button x:Name="BtnMinW"   Content="&#xE921;" Style="{StaticResource CaptionBtn}"/>
           <Button x:Name="BtnMaxW"   Content="&#xE922;" Style="{StaticResource CaptionBtn}"/>
           <Button x:Name="BtnCloseW" Content="&#xE8BB;" Style="{StaticResource CaptionClose}"/>
         </StackPanel>
       </Grid>
     </Border>
+
+    <!-- Пульс сторожа: волосяная линия под заголовком. Пока сторож
+         жив, по ней раз в несколько секунд пробегает свет его цвета;
+         молчит — линия гаснет. Видно краем глаза с любой страницы. -->
+    <Grid x:Name="PulseTrack" Grid.Row="0" Height="1" VerticalAlignment="Bottom" ClipToBounds="True" IsHitTestVisible="False">
+      <Border x:Name="PulseBase" Background="{StaticResource Line}"/>
+      <Border x:Name="PulseBar" Width="260" HorizontalAlignment="Left" Opacity="0">
+        <Border.Background>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+            <GradientStop x:Name="PulseStop0" Color="#004ADE80" Offset="0"/>
+            <GradientStop x:Name="PulseStop1" Color="#FF4ADE80" Offset="0.5"/>
+            <GradientStop x:Name="PulseStop2" Color="#004ADE80" Offset="1"/>
+          </LinearGradientBrush>
+        </Border.Background>
+        <Border.RenderTransform><TranslateTransform X="-260"/></Border.RenderTransform>
+      </Border>
+    </Grid>
 
     <!-- ===================== ТЕЛО ОКНА ===================== -->
     <Grid Grid.Row="1">
@@ -246,98 +269,142 @@
               <Button x:Name="BtnMonMini" Content="&#xE768;" Style="{StaticResource IconBtn}" Margin="0" ToolTip="Запустить монитор"/>
             </StackPanel>
           </StackPanel>
+          <!-- Параметры: строка того же вида, что разделы, но прибита к низу -->
+          <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0">
+            <Button x:Name="NavSettings" Style="{StaticResource NavPinned}" ToolTip="Параметры">
+              <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <TextBlock x:Name="NavSettingsNum" Text="&#xE713;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Width="28"
+                           Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+                <TextBlock x:Name="NavSettingsLabel" Grid.Column="1" Text="Параметры" VerticalAlignment="Center"/>
+                <TextBlock x:Name="NavVersion" Grid.Column="2" Text="" Style="{StaticResource Stat}" FontSize="10.5" Margin="8,0,0,0"/>
+              </Grid>
+            </Button>
+          </Border>
           <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,8,0,10">
             <!-- Номер вместо значка: тот же номер стоит над заголовком
                  страницы, и по нему видно, где ты, даже в свёрнутом
                  столбце. -->
+            <!-- 3.3: разделы по смыслу. Сверху — то, что происходит
+                 сейчас: обзор, защита, живые события. Ниже — разбор
+                 системы: всё, что проверка находит и показывает. Внизу —
+                 то, что программа хранит. Параметры — отдельно, внизу
+                 столбца, как во всех программах, где их ищут.
+                 Порядок строк связан с картой CgNavToPage в CookieGuard.ps1. -->
             <ListBox x:Name="Nav" Style="{StaticResource NavList}" ItemContainerStyle="{StaticResource NavItem}">
               <ListBoxItem>
-                <StackPanel Orientation="Horizontal">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                   <TextBlock Text="01" Style="{StaticResource NavNum}"/>
-                  <TextBlock Text="Обзор" Tag="navlabel" VerticalAlignment="Center"/>
-                </StackPanel>
+                  <TextBlock Grid.Column="1" Text="Обзор" Tag="navlabel" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                </Grid>
               </ListBoxItem>
               <ListBoxItem>
-                <StackPanel Orientation="Horizontal">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                   <TextBlock Text="02" Style="{StaticResource NavNum}"/>
-                  <TextBlock Text="Защита" Tag="navlabel" VerticalAlignment="Center"/>
-                </StackPanel>
+                  <TextBlock Grid.Column="1" Text="Защита" Tag="navlabel" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                  <Border x:Name="NavBadgeGuard" Grid.Column="2" Style="{StaticResource NavBadge}" Visibility="Collapsed">
+                    <TextBlock x:Name="NavBadgeGuardText" Style="{StaticResource NavBadgeText}"/>
+                  </Border>
+                </Grid>
               </ListBoxItem>
               <ListBoxItem>
-                <StackPanel Orientation="Horizontal">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                   <TextBlock Text="03" Style="{StaticResource NavNum}"/>
-                  <TextBlock Text="Проверка файлов" Tag="navlabel" VerticalAlignment="Center"/>
-                </StackPanel>
+                  <TextBlock Grid.Column="1" Text="Монитор" Tag="navlabel" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                  <Border x:Name="NavBadgeMon" Grid.Column="2" Style="{StaticResource NavBadge}" Visibility="Collapsed">
+                    <TextBlock x:Name="NavBadgeMonText" Style="{StaticResource NavBadgeText}"/>
+                  </Border>
+                </Grid>
               </ListBoxItem>
 
-              <ListBoxItem x:Name="NavHeadWatch" Content="НАБЛЮДЕНИЕ" Style="{StaticResource NavHeader}"/>
+              <ListBoxItem x:Name="NavHeadWatch" Content="РАЗБОР СИСТЕМЫ" Style="{StaticResource NavHeader}"/>
               <ListBoxItem>
-                <StackPanel Orientation="Horizontal">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                   <TextBlock Text="04" Style="{StaticResource NavNum}"/>
-                  <TextBlock Text="Монитор" Tag="navlabel" VerticalAlignment="Center"/>
-                </StackPanel>
+                  <TextBlock Grid.Column="1" Text="Находки" Tag="navlabel" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                  <Border x:Name="NavBadgeFind" Grid.Column="2" Style="{StaticResource NavBadge}" Visibility="Collapsed">
+                    <TextBlock x:Name="NavBadgeFindText" Style="{StaticResource NavBadgeText}"/>
+                  </Border>
+                </Grid>
               </ListBoxItem>
               <ListBoxItem>
-                <StackPanel Orientation="Horizontal">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                   <TextBlock Text="05" Style="{StaticResource NavNum}"/>
-                  <TextBlock Text="Сеть" Tag="navlabel" VerticalAlignment="Center"/>
-                </StackPanel>
+                  <TextBlock Grid.Column="1" Text="Проверка файлов" Tag="navlabel" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                </Grid>
               </ListBoxItem>
               <ListBoxItem>
-                <StackPanel Orientation="Horizontal">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                   <TextBlock Text="06" Style="{StaticResource NavNum}"/>
-                  <TextBlock Text="Находки" Tag="navlabel" VerticalAlignment="Center"/>
-                </StackPanel>
+                  <TextBlock Grid.Column="1" Text="Процессы" Tag="navlabel" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                </Grid>
               </ListBoxItem>
               <ListBoxItem>
-                <StackPanel Orientation="Horizontal">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                   <TextBlock Text="07" Style="{StaticResource NavNum}"/>
-                  <TextBlock Text="Процессы" Tag="navlabel" VerticalAlignment="Center"/>
-                </StackPanel>
+                  <TextBlock Grid.Column="1" Text="Расширения" Tag="navlabel" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                </Grid>
               </ListBoxItem>
               <ListBoxItem>
-                <StackPanel Orientation="Horizontal">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                   <TextBlock Text="08" Style="{StaticResource NavNum}"/>
-                  <TextBlock Text="Расширения" Tag="navlabel" VerticalAlignment="Center"/>
-                </StackPanel>
+                  <TextBlock Grid.Column="1" Text="Автозапуск" Tag="navlabel" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                </Grid>
               </ListBoxItem>
               <ListBoxItem>
-                <StackPanel Orientation="Horizontal">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                   <TextBlock Text="09" Style="{StaticResource NavNum}"/>
-                  <TextBlock Text="Автозапуск" Tag="navlabel" VerticalAlignment="Center"/>
-                </StackPanel>
+                  <TextBlock Grid.Column="1" Text="Запуски" Tag="navlabel" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                </Grid>
               </ListBoxItem>
               <ListBoxItem>
-                <StackPanel Orientation="Horizontal">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                   <TextBlock Text="10" Style="{StaticResource NavNum}"/>
-                  <TextBlock Text="Запуски" Tag="navlabel" VerticalAlignment="Center"/>
-                </StackPanel>
+                  <TextBlock Grid.Column="1" Text="Сеть" Tag="navlabel" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                </Grid>
+              </ListBoxItem>
+              <ListBoxItem>
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Text="11" Style="{StaticResource NavNum}"/>
+                  <TextBlock Grid.Column="1" Text="AppData" Tag="navlabel" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                </Grid>
               </ListBoxItem>
 
-              <ListBoxItem x:Name="NavHeadAnalyse" Content="РАЗБОР" Style="{StaticResource NavHeader}"/>
+              <ListBoxItem x:Name="NavHeadAnalyse" Content="ХРАНИЛИЩЕ" Style="{StaticResource NavHeader}"/>
               <ListBoxItem>
-                <StackPanel Orientation="Horizontal">
-                  <TextBlock Text="11" Style="{StaticResource NavNum}"/>
-                  <TextBlock Text="AppData" Tag="navlabel" VerticalAlignment="Center"/>
-                </StackPanel>
-              </ListBoxItem>
-              <ListBoxItem>
-                <StackPanel Orientation="Horizontal">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                   <TextBlock Text="12" Style="{StaticResource NavNum}"/>
-                  <TextBlock Text="Карантин" Tag="navlabel" VerticalAlignment="Center"/>
-                </StackPanel>
+                  <TextBlock Grid.Column="1" Text="Карантин" Tag="navlabel" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                  <Border x:Name="NavBadgeQuar" Grid.Column="2" Style="{StaticResource NavBadge}" Visibility="Collapsed">
+                    <TextBlock x:Name="NavBadgeQuarText" Style="{StaticResource NavBadgeText}"/>
+                  </Border>
+                </Grid>
               </ListBoxItem>
               <ListBoxItem>
-                <StackPanel Orientation="Horizontal">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                   <TextBlock Text="13" Style="{StaticResource NavNum}"/>
-                  <TextBlock Text="Доверенные" Tag="navlabel" VerticalAlignment="Center"/>
-                </StackPanel>
+                  <TextBlock Grid.Column="1" Text="Доверенные" Tag="navlabel" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                </Grid>
               </ListBoxItem>
               <ListBoxItem>
-                <StackPanel Orientation="Horizontal">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                   <TextBlock Text="14" Style="{StaticResource NavNum}"/>
-                  <TextBlock Text="Журнал" Tag="navlabel" VerticalAlignment="Center"/>
-                </StackPanel>
+                  <TextBlock Grid.Column="1" Text="Журнал" Tag="navlabel" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                </Grid>
               </ListBoxItem>
             </ListBox>
           </ScrollViewer>
@@ -356,36 +423,78 @@
           </ControlTemplate>
         </TabControl.Template>
 
-        <!-- ========== ОБЗОР ========== -->
+        <!-- ========== ОБЗОР ==========
+             3.3: обзор начинается с защиты, а не с итога проверки.
+             Первое, что человек хочет знать, открыв программу, — «меня
+             сейчас охраняют?». Щит слева дышит, пока сторож жив; под
+             заголовком — по квадрату на каждую часть защиты. Ниже —
+             три числа проверки, последние тревоги и приборы. -->
         <TabItem Header="Обзор">
           <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel>
-              <!-- шапка: заголовок говорит итог, а не имя раздела -->
-              <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="32,26,32,22">
+              <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="32,28,32,26">
                 <Grid>
-                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                  <StackPanel>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+
+                  <!-- щит и два кольца пульса -->
+                  <Grid Width="104" Height="104" Margin="0,0,28,0" VerticalAlignment="Top">
+                    <!-- мягкое свечение цвета состояния за щитом -->
+                    <Ellipse x:Name="HeroGlow" Width="150" Height="150" Margin="-23" IsHitTestVisible="False" Opacity="0.9">
+                      <Ellipse.Fill>
+                        <RadialGradientBrush>
+                          <GradientStop x:Name="HeroGlowStop" Color="#224ADE80" Offset="0"/>
+                          <GradientStop Color="#004ADE80" Offset="1"/>
+                        </RadialGradientBrush>
+                      </Ellipse.Fill>
+                    </Ellipse>
+                    <Ellipse x:Name="HeroRing1" Width="88" Height="88" StrokeThickness="1" Stroke="{StaticResource Ok}" Opacity="0"
+                             RenderTransformOrigin="0.5,0.5" HorizontalAlignment="Center" VerticalAlignment="Center">
+                      <Ellipse.RenderTransform><ScaleTransform ScaleX="1" ScaleY="1"/></Ellipse.RenderTransform>
+                    </Ellipse>
+                    <Ellipse x:Name="HeroRing2" Width="88" Height="88" StrokeThickness="1" Stroke="{StaticResource Ok}" Opacity="0"
+                             RenderTransformOrigin="0.5,0.5" HorizontalAlignment="Center" VerticalAlignment="Center">
+                      <Ellipse.RenderTransform><ScaleTransform ScaleX="1" ScaleY="1"/></Ellipse.RenderTransform>
+                    </Ellipse>
+                    <Ellipse x:Name="HeroDisc" Width="88" Height="88" Fill="{StaticResource NavBg}" Stroke="{StaticResource StrongLine}" StrokeThickness="1"
+                             HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <Viewbox Width="46" Height="46" HorizontalAlignment="Center" VerticalAlignment="Center">
+                      <Canvas Width="24" Height="24">
+                        <Path x:Name="HeroShield" Data="M12,2 L20,5 L20,11 C20,16.5 16.6,20.4 12,22 C7.4,20.4 4,16.5 4,11 L4,5 Z" Fill="{StaticResource Muted}"/>
+                        <Path x:Name="HeroGlyph" Data="M8.2,12.2 L10.9,14.9 L16,9.6" Stroke="{StaticResource NavBg}" StrokeThickness="2"
+                              StrokeStartLineCap="Square" StrokeEndLineCap="Square" StrokeLineJoin="Miter"/>
+                      </Canvas>
+                    </Viewbox>
+                  </Grid>
+
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center">
                     <TextBlock Text="01 — ОБЗОР" Style="{StaticResource Kicker}"/>
                     <TextBlock x:Name="HeroHead" Text="Обзор" Style="{StaticResource H1}" TextWrapping="Wrap"/>
                     <TextBlock x:Name="HeroSub" Text="Состояние наблюдения и итог последней проверки." Style="{StaticResource Sub}"
                                FontSize="13" Foreground="{StaticResource TextDim}" Margin="0,8,0,0"/>
+                    <!-- По квадрату на часть защиты: щелчок ведёт на «Защиту» -->
+                    <Button x:Name="HeroPartsBtn" Style="{StaticResource BareBtn}" HorizontalAlignment="Left" Margin="0,14,0,0">
+                      <StackPanel Orientation="Horizontal">
+                        <StackPanel x:Name="HeroParts" Orientation="Horizontal" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="HeroPartsText" Text="" Style="{StaticResource Stat}" Margin="12,0,0,0"/>
+                      </StackPanel>
+                    </Button>
                   </StackPanel>
-                  <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom" Margin="16,0,0,0">
+
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Bottom" Margin="16,0,0,0">
                     <Button x:Name="BtnFixAll2" Content="Исправить всё" Style="{StaticResource Good}" Height="36" Visibility="Collapsed"/>
                     <Button x:Name="HeroGo" Content="Разобрать находки  →" Style="{StaticResource Primary}" Height="36" Margin="0"/>
                   </StackPanel>
                 </Grid>
               </Border>
 
-              <!-- Монолит: три числа и линейка под ними. Крупно — то,
-                   ради чего программу открывают; всё прочее мельче. -->
+              <!-- Монолит: три числа и линейка под ними -->
               <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
                 <StackPanel>
                   <Grid>
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    <Border Grid.Column="0" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0" Padding="32,22,24,16">
+                    <Border Grid.Column="0" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0" Padding="32,20,24,14">
                       <StackPanel>
                         <StackPanel Orientation="Horizontal">
                           <Rectangle Width="8" Height="8" Fill="{StaticResource Crit}" Margin="0,0,8,0" VerticalAlignment="Center"/>
@@ -395,7 +504,7 @@
                         <TextBlock Text="разберите первыми" Style="{StaticResource HeroNote}"/>
                       </StackPanel>
                     </Border>
-                    <Border Grid.Column="1" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0" Padding="32,22,24,16">
+                    <Border Grid.Column="1" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0" Padding="32,20,24,14">
                       <StackPanel>
                         <StackPanel Orientation="Horizontal">
                           <Rectangle Width="8" Height="8" Fill="{StaticResource Warn}" Margin="0,0,8,0" VerticalAlignment="Center"/>
@@ -405,7 +514,7 @@
                         <TextBlock Text="посмотрите, когда будет время" Style="{StaticResource HeroNote}"/>
                       </StackPanel>
                     </Border>
-                    <Border Grid.Column="2" Padding="32,22,24,16">
+                    <Border Grid.Column="2" Padding="32,20,24,14">
                       <StackPanel>
                         <StackPanel Orientation="Horizontal">
                           <Rectangle Width="8" Height="8" Stroke="{StaticResource TextDim}" StrokeThickness="1" Margin="0,0,8,0" VerticalAlignment="Center"/>
@@ -418,8 +527,6 @@
                   </Grid>
                   <Grid Margin="32,0,32,20">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                    <!-- Доли критичного и «внимания» в итоге проверки.
-                         До первой проверки линейка серая целиком. -->
                     <Grid Height="6" VerticalAlignment="Center">
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition x:Name="HeroBarCrit" Width="0*"/>
@@ -435,13 +542,33 @@
                 </StackPanel>
               </Border>
 
-              <StackPanel Margin="32,22,32,26">
-                <TextBlock Text="СОСТОЯНИЕ" Style="{StaticResource GroupLabel}"/>
-                <!-- Приборная панель: ячейки в ровной сетке, соседние
-                     делят рамку. Ячейки собирает Update-Cards. -->
-                <UniformGrid x:Name="Cards" Columns="3" Margin="0,0,1,1"/>
+              <Grid Margin="32,22,32,10">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="5*"/><ColumnDefinition Width="28"/><ColumnDefinition Width="6*"/></Grid.ColumnDefinitions>
 
-                <TextBlock Text="ЧТО СДЕЛАТЬ СЕЙЧАС" Style="{StaticResource GroupLabel}" Margin="0,26,0,10"/>
+                <!-- последние тревоги: то, что сторож видел, пока окно было закрыто -->
+                <StackPanel Grid.Column="0">
+                  <Grid Margin="0,0,0,10">
+                    <TextBlock Text="ПОСЛЕДНИЕ ТРЕВОГИ" Style="{StaticResource GroupLabel}" Margin="0"/>
+                    <Button x:Name="BtnRecentAll" Content="все события  →" Style="{StaticResource LinkBtn}" HorizontalAlignment="Right"/>
+                  </Grid>
+                  <Border BorderBrush="{StaticResource Line}" BorderThickness="1" MinHeight="92">
+                    <Grid>
+                      <StackPanel x:Name="RecentList"/>
+                      <TextBlock x:Name="RecentEmpty" Text="Тревог пока не было." Style="{StaticResource Sub}" Margin="18,16" Visibility="Collapsed"/>
+                    </Grid>
+                  </Border>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2">
+                  <TextBlock Text="СОСТОЯНИЕ" Style="{StaticResource GroupLabel}"/>
+                  <!-- Приборная панель: ячейки в ровной сетке, соседние
+                       делят рамку. Ячейки собирает Update-Cards. -->
+                  <UniformGrid x:Name="Cards" Columns="2" Margin="0,0,1,1"/>
+                </StackPanel>
+              </Grid>
+
+              <StackPanel Margin="32,16,32,26">
+                <TextBlock Text="ЧТО СДЕЛАТЬ СЕЙЧАС" Style="{StaticResource GroupLabel}" Margin="0,0,0,10"/>
 
                 <Border Style="{StaticResource CardRow}">
                   <Grid>
@@ -479,18 +606,16 @@
           </ScrollViewer>
         </TabItem>
 
-        <!-- ========== ЗАЩИТА ========== -->
+        <!-- ========== ЗАЩИТА ==========
+             3.3. Наверху — одна фраза о состоянии и чей это ответ: окна
+             или сторожа. Без прав администратора окно само не видит ни
+             правил аудита на базах, ни политики, ни задач SYSTEM; их
+             видит сторож и раз в минуту кладёт свой ответ рядом. Потом —
+             плиты частей, базы поштучно и что сторож чинил. -->
         <TabItem Header="Защита">
           <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <!-- Защита 3.0. Было: десять строк, у каждой свой набор кнопок
-                 разного вида, рассыпанных как придётся. Стало три яруса:
-                 одна фраза о состоянии и одно действие; плиты частей
-                 автозащиты; настройки — строки одного устройства: слева что
-                 это, посередине состояние, справа ровно одна кнопка в одном
-                 и том же месте, остальное — в меню «⋯». -->
             <StackPanel Margin="44,36,44,36" MaxWidth="1180" HorizontalAlignment="Stretch">
 
-              <!-- 1. состояние и главное действие -->
               <Grid Margin="0,0,0,30">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0" Margin="0,0,24,0">
@@ -498,21 +623,34 @@
                   <TextBlock x:Name="ProtHead" Text="Защита" Style="{StaticResource H1}" FontSize="36" TextWrapping="Wrap"/>
                   <TextBlock x:Name="AutoSub" Text="" Style="{StaticResource Sub}" FontSize="13.5" LineHeight="21" MaxWidth="660"
                              HorizontalAlignment="Left" Margin="0,10,0,0"/>
-                </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom">
-                  <Button x:Name="BtnAutoFix" Content="Починить всё" Style="{StaticResource Primary}" Height="44" MinWidth="150"
-                          FontSize="14" Visibility="Collapsed" Margin="0,0,12,0"/>
-                  <Border Height="44" Padding="18,0,14,0" CornerRadius="3" Background="{StaticResource ControlBg}"
-                          BorderBrush="{StaticResource StrongLine}" BorderThickness="1">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                      <TextBlock Text="Автозащита" FontSize="14" Foreground="{StaticResource Text}" VerticalAlignment="Center" Margin="0,0,16,0"/>
-                      <CheckBox x:Name="TglAuto" Style="{StaticResource Toggle}" VerticalAlignment="Center"/>
-                    </StackPanel>
+                  <!-- чей это ответ -->
+                  <Border x:Name="ProtSourceBox" HorizontalAlignment="Left" Margin="0,14,0,0" Padding="10,5" BorderBrush="{StaticResource Line}" BorderThickness="1">
+                    <DockPanel>
+                      <Ellipse x:Name="ProtSourceDot" DockPanel.Dock="Left" Width="6" Height="6" Fill="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,9,0"/>
+                      <TextBlock x:Name="ProtSource" Text="" Style="{StaticResource Stat}" TextWrapping="Wrap"/>
+                    </DockPanel>
                   </Border>
+                </StackPanel>
+                <StackPanel Grid.Column="1" VerticalAlignment="Bottom">
+                  <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button x:Name="BtnAutoFix" Content="Починить" Style="{StaticResource Primary}" Height="44" MinWidth="150"
+                            FontSize="14" Visibility="Collapsed" Margin="0,0,12,0"/>
+                    <Border Height="44" Padding="18,0,14,0" CornerRadius="3" Background="{StaticResource ControlBg}"
+                            BorderBrush="{StaticResource StrongLine}" BorderThickness="1">
+                      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Автозащита" FontSize="14" Foreground="{StaticResource Text}" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                        <CheckBox x:Name="TglAuto" Style="{StaticResource Toggle}" VerticalAlignment="Center"/>
+                      </StackPanel>
+                    </Border>
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+                    <Button x:Name="BtnProtRecheck" Content="Проверить сейчас" Style="{StaticResource LinkBtn}" Margin="0,0,16,0"/>
+                    <Button x:Name="BtnDiag2" Content="Почему не работает?" Style="{StaticResource LinkBtn}"/>
+                  </StackPanel>
                 </StackPanel>
               </Grid>
 
-              <!-- 2. из чего состоит защита: плиты с живым состоянием -->
+              <!-- плиты частей автозащиты -->
               <StackPanel x:Name="AutoPartsBox">
                 <Grid Margin="0,0,0,12">
                   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -524,118 +662,56 @@
                 </Border>
               </StackPanel>
 
-              <!-- 3. настройки: одно устройство строки на всё -->
-              <TextBlock Text="НАСТРОЙКИ" Style="{StaticResource GroupLabel}" Margin="0,40,0,12"/>
-              <Border BorderBrush="{StaticResource Line}" BorderThickness="1,1,1,0" Background="{StaticResource CardBg}">
-                <StackPanel>
-
-                  <Border Style="{StaticResource SetRow}"><Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/><ColumnDefinition Width="44"/></Grid.ColumnDefinitions>
-                    <StackPanel VerticalAlignment="Center">
-                      <TextBlock Text="Авто-карантин" Style="{StaticResource SettingName}"/>
-                      <TextBlock Text="Сразу прятать то, что VirusTotal знает как вредоносное (5+ детектов)." Style="{StaticResource Sub}" Margin="0,4,16,0"/>
-                    </StackPanel>
-                    <TextBlock Grid.Column="1" x:Name="AutoNeutrState" Text="" Style="{StaticResource SetState}"/>
-                    <CheckBox Grid.Column="2" x:Name="ChkAutoNeutr" Style="{StaticResource Toggle}" HorizontalAlignment="Left" VerticalAlignment="Center"/>
-                  </Grid></Border>
-
-                  <Border Style="{StaticResource SetRow}"><Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/><ColumnDefinition Width="44"/></Grid.ColumnDefinitions>
-                    <StackPanel VerticalAlignment="Center">
-                      <TextBlock Text="Фильтрующий DNS" Style="{StaticResource SettingName}"/>
-                      <TextBlock Text="Реклама, трекеры и вредоносные сайты отсекаются ещё до соединения." Style="{StaticResource Sub}" Margin="0,4,16,0"/>
-                    </StackPanel>
-                    <TextBlock Grid.Column="1" x:Name="DnsStats" Text="" Style="{StaticResource SetState}"/>
-                    <Button Grid.Column="2" x:Name="BtnDnsMain" Content="Выбрать…" Style="{StaticResource SetBtn}"/>
-                    <Button Grid.Column="3" x:Name="BtnDnsMore" Content="&#xE712;" Style="{StaticResource MoreBtn}" ToolTip="Ещё"/>
-                  </Grid></Border>
-
-                  <Border Style="{StaticResource SetRow}"><Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/><ColumnDefinition Width="44"/></Grid.ColumnDefinitions>
-                    <StackPanel VerticalAlignment="Center">
-                      <TextBlock Text="Блокировщик рекламы" Style="{StaticResource SettingName}"/>
-                      <TextBlock Text="Своё расширение для Chrome, Edge и Brave." Style="{StaticResource Sub}" Margin="0,4,16,0"/>
-                    </StackPanel>
-                    <TextBlock Grid.Column="1" x:Name="AdStats" Text="" Style="{StaticResource SetState}"/>
-                    <Button Grid.Column="2" x:Name="BtnAdInstall" Content="Подключить" Style="{StaticResource SetBtn}"/>
-                    <Button Grid.Column="3" x:Name="BtnAdMore" Content="&#xE712;" Style="{StaticResource MoreBtn}" ToolTip="Ещё"/>
-                  </Grid></Border>
-
-                  <Border Style="{StaticResource SetRow}"><Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/><ColumnDefinition Width="44"/></Grid.ColumnDefinitions>
-                    <StackPanel VerticalAlignment="Center">
-                      <TextBlock Text="VirusTotal" Style="{StaticResource SettingName}"/>
-                      <TextBlock Text="Что 70 антивирусов говорят о файлах на диске. Наружу уходит только отпечаток." Style="{StaticResource Sub}" Margin="0,4,16,0"/>
-                    </StackPanel>
-                    <TextBlock Grid.Column="1" x:Name="VtStats" Text="" Style="{StaticResource SetState}"/>
-                    <Button Grid.Column="2" x:Name="BtnVtScan" Content="Проверить файлы" Style="{StaticResource SetBtn}"/>
-                    <Button Grid.Column="3" x:Name="BtnVtMore" Content="&#xE712;" Style="{StaticResource MoreBtn}" ToolTip="Ещё"/>
-                  </Grid></Border>
-
-                  <Border Style="{StaticResource SetRow}"><Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/><ColumnDefinition Width="44"/></Grid.ColumnDefinitions>
-                    <StackPanel VerticalAlignment="Center">
-                      <TextBlock Text="Эталон системы" Style="{StaticResource SettingName}"/>
-                      <TextBlock Text="Снимок автозапуска, расширений, сертификатов и сети: с ним видно, что поменялось." Style="{StaticResource Sub}" Margin="0,4,16,0"/>
-                    </StackPanel>
-                    <TextBlock Grid.Column="1" x:Name="BaseStats" Text="" Style="{StaticResource SetState}"/>
-                    <Button Grid.Column="2" x:Name="BtnBaseDiff" Content="Сверить" Style="{StaticResource SetBtn}"/>
-                    <Button Grid.Column="3" x:Name="BtnBaseMore" Content="&#xE712;" Style="{StaticResource MoreBtn}" ToolTip="Ещё"/>
-                  </Grid></Border>
-
-                  <Border Style="{StaticResource SetRow}"><Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/><ColumnDefinition Width="44"/></Grid.ColumnDefinitions>
-                    <StackPanel VerticalAlignment="Center">
-                      <TextBlock Text="Версия программы" Style="{StaticResource SettingName}"/>
-                      <TextBlock Text="Откуда приходит обновление и где лежит программа — наведите." Style="{StaticResource Sub}" Margin="0,4,16,0"
-                                 ToolTip="{Binding Text, ElementName=UpdWhere}"/>
-                      <TextBlock x:Name="UpdWhere" Text="" Visibility="Collapsed"/>
-                    </StackPanel>
-                    <TextBlock Grid.Column="1" x:Name="UpdStats" Text="" Style="{StaticResource SetState}"/>
-                    <Button Grid.Column="2" x:Name="BtnUpdInstall" Content="Обновить" Style="{StaticResource SetBtn}"/>
-                    <Button Grid.Column="3" x:Name="BtnUpdMore" Content="&#xE712;" Style="{StaticResource MoreBtn}" ToolTip="Ещё"/>
-                  </Grid></Border>
-
-                  <Border Style="{StaticResource SetRow}"><Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/><ColumnDefinition Width="44"/></Grid.ColumnDefinitions>
-                    <StackPanel VerticalAlignment="Center">
-                      <TextBlock Text="Масштаб окна" Style="{StaticResource SettingName}"/>
-                      <TextBlock Text="Крупнее — легче читать. Включится после перезапуска окна." Style="{StaticResource Sub}" Margin="0,4,16,0"/>
-                    </StackPanel>
-                    <TextBlock Grid.Column="1" x:Name="ScaleState" Text="" Style="{StaticResource SetState}"/>
-                    <ComboBox Grid.Column="2" x:Name="CmbScale" Height="36" VerticalAlignment="Center">
-                      <ComboBoxItem Content="100 %" Tag="1.0"/>
-                      <ComboBoxItem Content="110 %" Tag="1.1"/>
-                      <ComboBoxItem Content="125 %" Tag="1.25"/>
-                      <ComboBoxItem Content="140 %" Tag="1.4"/>
-                    </ComboBox>
-                  </Grid></Border>
-
-                  <!-- Подпись двуязычная: найти переключатель должен и тот,
-                       кто не читает язык, на котором сейчас окно. -->
-                  <Border Style="{StaticResource SetRow}"><Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/><ColumnDefinition Width="44"/></Grid.ColumnDefinitions>
-                    <StackPanel VerticalAlignment="Center">
-                      <TextBlock Text="Язык · Language" Style="{StaticResource SettingName}"/>
-                      <TextBlock x:Name="LangSub" Text="Новый язык включится после перезапуска окна." Style="{StaticResource Sub}" Margin="0,4,16,0"/>
-                    </StackPanel>
-                    <Button Grid.Column="1" x:Name="BtnLangRestart" Content="Перезапустить" Style="{StaticResource SetBtn}" Width="150"
-                            HorizontalAlignment="Right" Margin="0,0,12,0" Visibility="Collapsed"/>
-                    <ComboBox Grid.Column="2" x:Name="CmbLang" Height="36" VerticalAlignment="Center">
-                      <ComboBoxItem Content="Русский" Tag="ru"/>
-                      <ComboBoxItem Content="English" Tag="en"/>
-                    </ComboBox>
-                  </Grid></Border>
-
-                  <Border Style="{StaticResource SetRow}"><Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/><ColumnDefinition Width="44"/></Grid.ColumnDefinitions>
-                    <StackPanel VerticalAlignment="Center">
-                      <TextBlock Text="Если что-то не включается" Style="{StaticResource SettingName}"/>
-                      <TextBlock Text="Права, политика аудита, службы, журнал безопасности, файлы браузеров — и причина." Style="{StaticResource Sub}" Margin="0,4,16,0"/>
-                    </StackPanel>
-                    <Button Grid.Column="2" x:Name="BtnDiag" Content="Разобраться" Style="{StaticResource SetBtn}"/>
-                  </Grid></Border>
+              <!-- базы cookie и паролей поштучно -->
+              <Grid Margin="0,40,0,12">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="БАЗЫ COOKIE И ПАРОЛЕЙ" Style="{StaticResource GroupLabel}" Margin="0"/>
+                  <TextBlock x:Name="DbStats" Text="" Style="{StaticResource Stat}" Margin="14,0,0,0"/>
                 </StackPanel>
+                <TextBlock x:Name="DbSource" Grid.Column="1" Text="" Style="{StaticResource Stat}"/>
+              </Grid>
+              <Border Style="{StaticResource GridBox}">
+                <DataGrid x:Name="GridDb" MaxHeight="430" ScrollViewer.CanContentScroll="True">
+                  <DataGrid.Columns>
+                    <DataGridTemplateColumn Header="СОСТОЯНИЕ" Width="150" SortMemberPath="Order">
+                      <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Rectangle Style="{StaticResource SevMark}"/>
+                            <TextBlock Text="{Binding State}" Style="{StaticResource PillTextAuto}" FontWeight="Normal"/>
+                          </StackPanel>
+                        </DataTemplate>
+                      </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="БРАУЗЕР"   Binding="{Binding Browser}" Width="110"/>
+                    <DataGridTextColumn Header="ПРОФИЛЬ"   Binding="{Binding Profile}" Width="150"/>
+                    <DataGridTextColumn Header="ЧТО ХРАНИТ" Binding="{Binding What}"   Width="160"/>
+                    <DataGridTextColumn Header="ФАЙЛ"      Binding="{Binding File}"    Width="*">
+                      <DataGridTextColumn.ElementStyle>
+                        <Style TargetType="TextBlock"><Setter Property="FontFamily" Value="{StaticResource FontMono}"/><Setter Property="FontSize" Value="11.5"/></Style>
+                      </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+                    <DataGridTextColumn Header="ИЗМЕНЁН"   Binding="{Binding Written}" Width="110">
+                      <DataGridTextColumn.ElementStyle>
+                        <Style TargetType="TextBlock"><Setter Property="FontFamily" Value="{StaticResource FontMono}"/><Setter Property="FontSize" Value="11.5"/><Setter Property="Foreground" Value="{StaticResource Muted}"/></Style>
+                      </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+                  </DataGrid.Columns>
+                </DataGrid>
+              </Border>
+
+              <!-- что сторож чинил -->
+              <Grid Margin="0,40,0,12">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <TextBlock Text="ЧТО СТОРОЖ ВОЗВРАЩАЛ" Style="{StaticResource GroupLabel}" Margin="0"/>
+                <TextBlock x:Name="KeyStat" Grid.Column="1" Text="" Style="{StaticResource Stat}"/>
+              </Grid>
+              <Border BorderBrush="{StaticResource Line}" BorderThickness="1">
+                <Grid>
+                  <StackPanel x:Name="HealList"/>
+                  <TextBlock x:Name="HealEmpty" Text="С запуска сторожа ничего не пришлось возвращать." Style="{StaticResource Sub}" Margin="18,14"/>
+                </Grid>
               </Border>
 
               <!-- Кнопки и подписи прежнего окна. Обработчики привязаны к
@@ -665,7 +741,7 @@
         <TabItem Header="Проверка файлов">
           <DockPanel Margin="32,26,32,24">
             <StackPanel DockPanel.Dock="Top" Style="{StaticResource PageHead}">
-              <TextBlock Text="03 — ПРОВЕРКА ФАЙЛОВ" Style="{StaticResource Kicker}"/>
+              <TextBlock Text="05 — ПРОВЕРКА ФАЙЛОВ" Style="{StaticResource Kicker}"/>
               <TextBlock Text="Проверка файлов" Style="{StaticResource H1}"/>
               <TextBlock Text="Бросьте файл или папку в любое место окна. Архив программа распакует сама, пароль спросит, подписанное известным издателем пропустит." Style="{StaticResource Sub}" Margin="0,6,0,0" TextWrapping="Wrap"/>
             </StackPanel>
@@ -717,10 +793,27 @@
         <TabItem Header="Монитор">
           <DockPanel Margin="32,26,32,24">
             <StackPanel DockPanel.Dock="Top" Style="{StaticResource PageHead}">
-              <TextBlock Text="04 — МОНИТОР" Style="{StaticResource Kicker}"/>
+              <TextBlock Text="03 — МОНИТОР" Style="{StaticResource Kicker}"/>
               <TextBlock Text="Кто трогает cookie и пароли" Style="{StaticResource H1}"/>
               <TextBlock Text="Живые события: кто прямо сейчас обращается к cookie и паролям." Style="{StaticResource Sub}" Margin="0,6,0,0"/>
             </StackPanel>
+            <!-- Сутки по часам: столбец — час, цвет — самое серьёзное в нём.
+                 Видно, когда началось, не листая таблицу. -->
+            <Border DockPanel.Dock="Top" BorderBrush="{StaticResource Line}" BorderThickness="1" Padding="16,12,16,9" Margin="0,0,0,14">
+              <Grid>
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="46"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <Grid>
+                  <TextBlock Text="ЗА СУТКИ" Style="{StaticResource GroupLabel}" Margin="0"/>
+                  <TextBlock x:Name="MonHistText" Text="" Style="{StaticResource Stat}" HorizontalAlignment="Right"/>
+                </Grid>
+                <Grid x:Name="MonHist" Grid.Row="1" Margin="0,10,0,0"/>
+                <Grid Grid.Row="2" Margin="0,5,0,0">
+                  <TextBlock Text="−24 ч" Style="{StaticResource Stat}" FontSize="10" HorizontalAlignment="Left"/>
+                  <TextBlock Text="−12 ч" Style="{StaticResource Stat}" FontSize="10" HorizontalAlignment="Center"/>
+                  <TextBlock Text="сейчас" Style="{StaticResource Stat}" FontSize="10" HorizontalAlignment="Right"/>
+                </Grid>
+              </Grid>
+            </Border>
             <Border DockPanel.Dock="Top" Style="{StaticResource ToolStrip}">
               <WrapPanel>
                   <Button x:Name="BtnMon2" Content="Запустить монитор" Style="{StaticResource Primary}"/>
@@ -757,7 +850,7 @@
         <TabItem Header="Находки">
           <DockPanel Margin="32,26,32,24">
             <StackPanel DockPanel.Dock="Top" Style="{StaticResource PageHead}">
-              <TextBlock Text="06 — НАХОДКИ" Style="{StaticResource Kicker}"/>
+              <TextBlock Text="04 — НАХОДКИ" Style="{StaticResource Kicker}"/>
               <TextBlock Text="Находки" Style="{StaticResource H1}"/>
               <TextBlock Text="Итог проверки системы. Щёлкните строку — справа появится разбор." Style="{StaticResource Sub}" Margin="0,6,0,0"/>
             </StackPanel>
@@ -780,6 +873,20 @@
             <Border DockPanel.Dock="Bottom" Style="{StaticResource Readout}">
               <TextBlock x:Name="ScanStats" Text="" Style="{StaticResource Stat}" TextTrimming="CharacterEllipsis"/>
             </Border>
+            <Grid>
+            <!-- Пустая таблица без слов читается как «ничего не нашлось».
+                 До первой проверки это неправда — проверки просто не было. -->
+            <Border x:Name="FindEmpty" Style="{StaticResource GridBox}" Background="{StaticResource WinBg}" Panel.ZIndex="1">
+              <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="20">
+                <Border Width="72" Height="72" BorderBrush="{StaticResource StrongLine}" BorderThickness="1" HorizontalAlignment="Center">
+                  <TextBlock Text="&#xE721;" Style="{StaticResource Glyph}" FontSize="28" Foreground="{StaticResource Accent}"/>
+                </Border>
+                <TextBlock x:Name="FindEmptyHead" Text="Проверки ещё не было" Style="{StaticResource H2}" HorizontalAlignment="Center" Margin="0,22,0,0"/>
+                <TextBlock x:Name="FindEmptySub" Text="Проверка смотрит защиту, автозапуск, процессы, расширения, копии баз cookie и ещё десяток мест — около минуты. Ничего не меняет сама."
+                           Style="{StaticResource Sub}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="480" Margin="0,9,0,18"/>
+                <Button x:Name="BtnFindEmptyScan" Content="Проверить систему" Style="{StaticResource Primary}" HorizontalAlignment="Center" Margin="0"/>
+              </StackPanel>
+            </Border>
             <Border Style="{StaticResource GridBox}">
               <DataGrid x:Name="GridFind">
                 <DataGrid.Columns>
@@ -789,6 +896,7 @@
                 </DataGrid.Columns>
               </DataGrid>
             </Border>
+            </Grid>
           </DockPanel>
         </TabItem>
 
@@ -796,7 +904,7 @@
         <TabItem Header="Процессы">
           <DockPanel Margin="32,26,32,24">
             <StackPanel DockPanel.Dock="Top" Style="{StaticResource PageHead}">
-              <TextBlock Text="07 — ПРОЦЕССЫ" Style="{StaticResource Kicker}"/>
+              <TextBlock Text="06 — ПРОЦЕССЫ" Style="{StaticResource Kicker}"/>
               <TextBlock Text="Процессы" Style="{StaticResource H1}"/>
               <TextBlock Text="Что сейчас запущено, кем подписано и откуда взялось." Style="{StaticResource Sub}" Margin="0,6,0,0"/>
             </StackPanel>
@@ -840,7 +948,7 @@
         <TabItem Header="Расширения">
           <DockPanel Margin="32,26,32,24">
             <StackPanel DockPanel.Dock="Top" Style="{StaticResource PageHead}">
-              <TextBlock Text="08 — РАСШИРЕНИЯ" Style="{StaticResource Kicker}"/>
+              <TextBlock Text="07 — РАСШИРЕНИЯ" Style="{StaticResource Kicker}"/>
               <TextBlock Text="Расширения браузеров" Style="{StaticResource H1}"/>
               <TextBlock Text="Расширение с правом читать все сайты видит ваши сессии так же, как вы." Style="{StaticResource Sub}" Margin="0,6,0,0"/>
             </StackPanel>
@@ -872,7 +980,7 @@
         <TabItem Header="Автозапуск">
           <DockPanel Margin="32,26,32,24">
             <StackPanel DockPanel.Dock="Top" Style="{StaticResource PageHead}">
-              <TextBlock Text="09 — АВТОЗАПУСК" Style="{StaticResource Kicker}"/>
+              <TextBlock Text="08 — АВТОЗАПУСК" Style="{StaticResource Kicker}"/>
               <TextBlock Text="Автозапуск" Style="{StaticResource H1}"/>
               <TextBlock Text="Реестр, папки автозагрузки, задачи планировщика и службы." Style="{StaticResource Sub}" Margin="0,6,0,0"/>
             </StackPanel>
@@ -905,7 +1013,7 @@
         <TabItem Header="Запуски">
           <DockPanel Margin="32,26,32,24">
             <StackPanel DockPanel.Dock="Top" Style="{StaticResource PageHead}">
-              <TextBlock Text="10 — ЗАПУСКИ" Style="{StaticResource Kicker}"/>
+              <TextBlock Text="09 — ЗАПУСКИ" Style="{StaticResource Kicker}"/>
               <TextBlock Text="История запусков" Style="{StaticResource H1}"/>
               <TextBlock Text="Что запускалось за последние часы и кто это запустил." Style="{StaticResource Sub}" Margin="0,6,0,0"/>
             </StackPanel>
@@ -1041,7 +1149,7 @@
         <TabItem Header="Сеть">
           <DockPanel Margin="32,26,32,24">
             <StackPanel DockPanel.Dock="Top" Style="{StaticResource PageHead}">
-              <TextBlock Text="05 — СЕТЬ" Style="{StaticResource Kicker}"/>
+              <TextBlock Text="10 — СЕТЬ" Style="{StaticResource Kicker}"/>
               <TextBlock Text="Кто куда соединяется" Style="{StaticResource H1}"/>
               <TextBlock Text="Десять контрольных точек на каждое соединение: подпись, издатель, папка, имя, hosts, канал слива, прокси, возраст файла, VirusTotal, доверие. Вердикт — их сумма." Style="{StaticResource Sub}" Margin="0,6,0,0" TextWrapping="Wrap"/>
             </StackPanel>
@@ -1122,7 +1230,160 @@
             </Border>
           </DockPanel>
         </TabItem>
+        <!-- ========== ПАРАМЕТРЫ ==========
+             3.3: настройки ушли со страницы «Защита» на свою. Там они
+             стояли под плитами защиты, и на вопрос «защищён ли я»
+             страница отвечала вперемешку с языком и масштабом окна. -->
+        <TabItem Header="Параметры">
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="44,36,44,36" MaxWidth="1180" HorizontalAlignment="Stretch">
+              <TextBlock Text="15 — ПАРАМЕТРЫ" Style="{StaticResource Kicker}"/>
+              <TextBlock Text="Параметры" Style="{StaticResource H1}" FontSize="36"/>
+              <TextBlock Text="Всё, что настраивается один раз и дальше работает само. Язык и масштаб окна запоминаются для вас лично и без прав администратора." Style="{StaticResource Sub}"
+                         FontSize="13.5" LineHeight="21" MaxWidth="660" HorizontalAlignment="Left" Margin="0,10,0,30"/>
+              <TextBlock Text="ЗАЩИТА" Style="{StaticResource GroupLabel}" Margin="0,0,0,12"/>
+              <Border BorderBrush="{StaticResource Line}" BorderThickness="1,1,1,0" Background="{StaticResource CardBg}">
+                <StackPanel>
+                  <Border Style="{StaticResource SetRow}"><Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/><ColumnDefinition Width="44"/></Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Text="Авто-карантин" Style="{StaticResource SettingName}"/>
+                      <TextBlock Text="Сразу прятать то, что VirusTotal знает как вредоносное (5+ детектов)." Style="{StaticResource Sub}" Margin="0,4,16,0"/>
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" x:Name="AutoNeutrState" Text="" Style="{StaticResource SetState}"/>
+                    <CheckBox Grid.Column="2" x:Name="ChkAutoNeutr" Style="{StaticResource Toggle}" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                  </Grid></Border>
+                </StackPanel>
+              </Border>
+              <TextBlock Text="СЕТЬ И БРАУЗЕР" Style="{StaticResource GroupLabel}" Margin="0,34,0,12"/>
+              <Border BorderBrush="{StaticResource Line}" BorderThickness="1,1,1,0" Background="{StaticResource CardBg}">
+                <StackPanel>
+                  <Border Style="{StaticResource SetRow}"><Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/><ColumnDefinition Width="44"/></Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Text="Фильтрующий DNS" Style="{StaticResource SettingName}"/>
+                      <TextBlock Text="Реклама, трекеры и вредоносные сайты отсекаются ещё до соединения." Style="{StaticResource Sub}" Margin="0,4,16,0"/>
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" x:Name="DnsStats" Text="" Style="{StaticResource SetState}"/>
+                    <Button Grid.Column="2" x:Name="BtnDnsMain" Content="Выбрать…" Style="{StaticResource SetBtn}"/>
+                    <Button Grid.Column="3" x:Name="BtnDnsMore" Content="&#xE712;" Style="{StaticResource MoreBtn}" ToolTip="Ещё"/>
+                  </Grid></Border>
+                  <Border Style="{StaticResource SetRow}"><Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/><ColumnDefinition Width="44"/></Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Text="Блокировщик рекламы" Style="{StaticResource SettingName}"/>
+                      <TextBlock Text="Своё расширение для Chrome, Edge и Brave." Style="{StaticResource Sub}" Margin="0,4,16,0"/>
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" x:Name="AdStats" Text="" Style="{StaticResource SetState}"/>
+                    <Button Grid.Column="2" x:Name="BtnAdInstall" Content="Подключить" Style="{StaticResource SetBtn}"/>
+                    <Button Grid.Column="3" x:Name="BtnAdMore" Content="&#xE712;" Style="{StaticResource MoreBtn}" ToolTip="Ещё"/>
+                  </Grid></Border>
+                </StackPanel>
+              </Border>
+              <TextBlock Text="ПРОВЕРКА" Style="{StaticResource GroupLabel}" Margin="0,34,0,12"/>
+              <Border BorderBrush="{StaticResource Line}" BorderThickness="1,1,1,0" Background="{StaticResource CardBg}">
+                <StackPanel>
+                  <Border Style="{StaticResource SetRow}"><Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/><ColumnDefinition Width="44"/></Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Text="VirusTotal" Style="{StaticResource SettingName}"/>
+                      <TextBlock Text="Что 70 антивирусов говорят о файлах на диске. Наружу уходит только отпечаток." Style="{StaticResource Sub}" Margin="0,4,16,0"/>
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" x:Name="VtStats" Text="" Style="{StaticResource SetState}"/>
+                    <Button Grid.Column="2" x:Name="BtnVtScan" Content="Проверить файлы" Style="{StaticResource SetBtn}"/>
+                    <Button Grid.Column="3" x:Name="BtnVtMore" Content="&#xE712;" Style="{StaticResource MoreBtn}" ToolTip="Ещё"/>
+                  </Grid></Border>
+                  <Border Style="{StaticResource SetRow}"><Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/><ColumnDefinition Width="44"/></Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Text="Эталон системы" Style="{StaticResource SettingName}"/>
+                      <TextBlock Text="Снимок автозапуска, расширений, сертификатов и сети: с ним видно, что поменялось." Style="{StaticResource Sub}" Margin="0,4,16,0"/>
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" x:Name="BaseStats" Text="" Style="{StaticResource SetState}"/>
+                    <Button Grid.Column="2" x:Name="BtnBaseDiff" Content="Сверить" Style="{StaticResource SetBtn}"/>
+                    <Button Grid.Column="3" x:Name="BtnBaseMore" Content="&#xE712;" Style="{StaticResource MoreBtn}" ToolTip="Ещё"/>
+                  </Grid></Border>
+                </StackPanel>
+              </Border>
+              <TextBlock Text="ОКНО" Style="{StaticResource GroupLabel}" Margin="0,34,0,12"/>
+              <Border BorderBrush="{StaticResource Line}" BorderThickness="1,1,1,0" Background="{StaticResource CardBg}">
+                <StackPanel>
+                  <Border Style="{StaticResource SetRow}"><Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/><ColumnDefinition Width="44"/></Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Text="Масштаб окна" Style="{StaticResource SettingName}"/>
+                      <TextBlock Text="Крупнее — легче читать. Включится после перезапуска окна." Style="{StaticResource Sub}" Margin="0,4,16,0"/>
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" x:Name="ScaleState" Text="" Style="{StaticResource SetState}"/>
+                    <ComboBox Grid.Column="2" x:Name="CmbScale" Height="36" VerticalAlignment="Center">
+                      <ComboBoxItem Content="100 %" Tag="1.0"/>
+                      <ComboBoxItem Content="110 %" Tag="1.1"/>
+                      <ComboBoxItem Content="125 %" Tag="1.25"/>
+                      <ComboBoxItem Content="140 %" Tag="1.4"/>
+                    </ComboBox>
+                  </Grid></Border>
+                  <!-- Подпись двуязычная: найти переключатель должен и тот,
+                       кто не читает язык, на котором сейчас окно. -->
+                  <Border Style="{StaticResource SetRow}"><Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/><ColumnDefinition Width="44"/></Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Text="Язык · Language" Style="{StaticResource SettingName}"/>
+                      <TextBlock x:Name="LangSub" Text="Новый язык включится после перезапуска окна." Style="{StaticResource Sub}" Margin="0,4,16,0"/>
+                    </StackPanel>
+                    <Button Grid.Column="1" x:Name="BtnLangRestart" Content="Перезапустить" Style="{StaticResource SetBtn}" Width="150"
+                            HorizontalAlignment="Right" Margin="0,0,12,0" Visibility="Collapsed"/>
+                    <ComboBox Grid.Column="2" x:Name="CmbLang" Height="36" VerticalAlignment="Center">
+                      <ComboBoxItem Content="Русский" Tag="ru"/>
+                      <ComboBoxItem Content="English" Tag="en"/>
+                    </ComboBox>
+                  </Grid></Border>
+                </StackPanel>
+              </Border>
+              <TextBlock Text="ПРОГРАММА" Style="{StaticResource GroupLabel}" Margin="0,34,0,12"/>
+              <Border BorderBrush="{StaticResource Line}" BorderThickness="1,1,1,0" Background="{StaticResource CardBg}">
+                <StackPanel>
+                  <Border Style="{StaticResource SetRow}"><Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/><ColumnDefinition Width="44"/></Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Text="Версия программы" Style="{StaticResource SettingName}"/>
+                      <TextBlock Text="Откуда приходит обновление и где лежит программа — наведите." Style="{StaticResource Sub}" Margin="0,4,16,0"
+                                 ToolTip="{Binding Text, ElementName=UpdWhere}"/>
+                      <TextBlock x:Name="UpdWhere" Text="" Visibility="Collapsed"/>
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" x:Name="UpdStats" Text="" Style="{StaticResource SetState}"/>
+                    <Button Grid.Column="2" x:Name="BtnUpdInstall" Content="Обновить" Style="{StaticResource SetBtn}"/>
+                    <Button Grid.Column="3" x:Name="BtnUpdMore" Content="&#xE712;" Style="{StaticResource MoreBtn}" ToolTip="Ещё"/>
+                  </Grid></Border>
+                  <Border Style="{StaticResource SetRow}"><Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/><ColumnDefinition Width="44"/></Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Text="Если что-то не включается" Style="{StaticResource SettingName}"/>
+                      <TextBlock Text="Права, политика аудита, службы, журнал безопасности, файлы браузеров — и причина." Style="{StaticResource Sub}" Margin="0,4,16,0"/>
+                    </StackPanel>
+                    <Button Grid.Column="2" x:Name="BtnDiag" Content="Разобраться" Style="{StaticResource SetBtn}"/>
+                  </Grid></Border>
+                </StackPanel>
+              </Border>
+
+              <!-- о программе: где она, где данные, кто с кем говорит -->
+              <TextBlock Text="О ПРОГРАММЕ" Style="{StaticResource GroupLabel}" Margin="0,34,0,12"/>
+              <Border BorderBrush="{StaticResource Line}" BorderThickness="1" Padding="24,18">
+                <TextBlock x:Name="AboutText" Text="" Style="{StaticResource Stat}" TextWrapping="Wrap" LineHeight="20"/>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+        </TabItem>
       </TabControl>
+
+      <!-- Долгая работа для открытой страницы (процессы, сеть, AppData):
+           страница не замирает пустой, а говорит, что делается. -->
+      <Border x:Name="PageBusy" Grid.Column="1" Background="#E60C0D10" Visibility="Collapsed" Panel.ZIndex="5">
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Width="380">
+          <TextBlock x:Name="PageBusyText" Text="" Style="{StaticResource H2}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
+          <TextBlock x:Name="PageBusyStep" Text="" Style="{StaticResource Stat}" HorizontalAlignment="Center" Margin="0,10,0,14" TextTrimming="CharacterEllipsis"/>
+          <ProgressBar IsIndeterminate="True" Height="2"/>
+        </StackPanel>
+      </Border>
 
       <!-- ========== разбор выбранной строки ========== -->
       <Border x:Name="Inspector" Grid.Column="2" Width="412" Background="{StaticResource NavBg}"
@@ -1171,14 +1432,44 @@
           </Border>
         </DockPanel>
       </Border>
+
+      <!-- Сообщение о результате: выезжает снизу справа и уходит само.
+           Строка состояния внизу слишком тиха для «сторож починил две
+           части», а диалог для этого — слишком громок. -->
+      <Border x:Name="Snack" Grid.Column="0" Grid.ColumnSpan="3" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,28,22"
+              MinWidth="320" MaxWidth="470" Background="{StaticResource ControlBg}" BorderBrush="{StaticResource StrongLine}" BorderThickness="1"
+              Visibility="Collapsed" Opacity="0">
+        <Border.Effect><DropShadowEffect BlurRadius="22" ShadowDepth="4" Opacity="0.6" Color="#000000"/></Border.Effect>
+        <Border.RenderTransform><TranslateTransform Y="0"/></Border.RenderTransform>
+        <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="3"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <Border x:Name="SnackBar" Background="{StaticResource Ok}"/>
+          <TextBlock x:Name="SnackGlyph" Grid.Column="1" Text="&#xE73E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15"
+                     Foreground="{StaticResource Ok}" Margin="16,16,0,0" VerticalAlignment="Top"/>
+          <StackPanel Grid.Column="2" Margin="14,13,10,14">
+            <TextBlock x:Name="SnackTitle" Text="" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <TextBlock x:Name="SnackText" Text="" Style="{StaticResource Sub}" Margin="0,3,0,0"/>
+          </StackPanel>
+          <Button x:Name="SnackClose" Grid.Column="3" Content="&#xE8BB;" Style="{StaticResource CaptionBtn}" Width="34" Height="34"
+                  VerticalAlignment="Top" Margin="0,4,4,0"/>
+        </Grid>
+      </Border>
     </Grid>
 
     <!-- ===================== СТРОКА СОСТОЯНИЯ ===================== -->
     <Border Grid.Row="2" Background="{StaticResource NavBg}" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="16,6">
       <Grid>
-        <TextBlock x:Name="StatusText" Text="Готов" Style="{StaticResource Stat}"/>
-        <ProgressBar x:Name="Progress" Width="190" Height="2" HorizontalAlignment="Right"
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <TextBlock x:Name="StatusText" Text="Готов" Style="{StaticResource Stat}" TextTrimming="CharacterEllipsis"/>
+        <ProgressBar x:Name="Progress" Grid.Column="1" Width="190" Height="2" Margin="16,0" VerticalAlignment="Center"
                      Visibility="Collapsed" IsIndeterminate="True"/>
+        <!-- сторож: жив ли и когда отметился; щелчок — на «Защиту» -->
+        <Button x:Name="StatusGuardBtn" Grid.Column="2" Style="{StaticResource BareBtn}" Margin="0">
+          <StackPanel Orientation="Horizontal">
+            <Ellipse x:Name="StatusDot" Width="7" Height="7" Fill="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <TextBlock x:Name="StatusGuard" Text="" Style="{StaticResource Stat}"/>
+          </StackPanel>
+        </Button>
       </Grid>
     </Border>
   </Grid>
