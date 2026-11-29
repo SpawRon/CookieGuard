@@ -473,12 +473,12 @@ function Get-CgPartNote {
             'sacl' {
                 $g = $script:CgGapCache
                 if (-not $g -or $g.Unknown) { return '' }
-                return ('{0} из {1}' -f ($g.Total - @($g.Missing).Count), $g.Total)
+                return ('{0} из {1} баз под аудитом' -f ($g.Total - @($g.Missing).Count), $g.Total)
             }
             'seclog' {
                 $s = Get-CgSecLogSize
                 if ($null -eq $s) { return '' }
-                return ('{0} МБ' -f [int]($s / 1MB))
+                return ('размер {0} МБ' -f [int]($s / 1MB))
             }
             'agents' {
                 if (-not (Get-Command Get-CgAgentsReport -ErrorAction SilentlyContinue)) { return '' }
@@ -510,43 +510,70 @@ $script:CgReportMaxAge = 150
 
 function Get-CgProtectReportPath { Join-Path (Get-CgDir 'state') 'protect-status.json' }
 
+# Событие в Global\ может создать любая программа, не только сторож:
+# права на это в Windows нужны лишь для общих участков памяти. Значит,
+# имя можно занять раньше сторожа (пока он перезапускается) и слушать
+# просьбы самому. Поэтому и сторож, и окно смотрят на владельца
+# события: своё — только у SYSTEM или администраторов.
+$script:CgHealSquatted = $false
+
+function Test-CgTrustedOwner {
+    param($Handle)
+    try {
+        $o = $Handle.GetAccessControl().GetOwner([System.Security.Principal.SecurityIdentifier]).Value
+        return ($o -in @('S-1-5-18', 'S-1-5-32-544'))
+    } catch { return $false }
+}
+
 # Сторож: создать событие, которое может подать обычный пользователь.
-# Создавать объекты в Global\ обычный пользователь не может, так что
-# подменить событие своим нельзя.
+# Имя уже занято чужим владельцем — событие не берём ($null) и
+# отмечаем $script:CgHealSquatted: сторож поднимет тревогу.
 function New-CgHealSignal {
     param([string]$Name = $script:CgHealEventName)
+    $script:CgHealSquatted = $false
     try {
         $sec = New-Object System.Security.AccessControl.EventWaitHandleSecurity
         $full = [System.Security.AccessControl.EventWaitHandleRights]::FullControl
-        $sig  = [System.Security.AccessControl.EventWaitHandleRights]'Modify, Synchronize'
+        $sig  = [System.Security.AccessControl.EventWaitHandleRights]'Modify, Synchronize, ReadPermissions'
         $allow = [System.Security.AccessControl.AccessControlType]::Allow
         foreach ($sid in @('S-1-5-18', 'S-1-5-32-544')) {
             $sec.AddAccessRule((New-Object System.Security.AccessControl.EventWaitHandleAccessRule((New-Object System.Security.Principal.SecurityIdentifier $sid), $full, $allow)))
         }
-        # Authenticated Users: подать событие, и только
+        # Authenticated Users: подать событие и посмотреть, чьё оно, — и только
         $sec.AddAccessRule((New-Object System.Security.AccessControl.EventWaitHandleAccessRule((New-Object System.Security.Principal.SecurityIdentifier 'S-1-5-11'), $sig, $allow)))
         $created = $false
-        return [System.Threading.EventWaitHandle]::new($false, [System.Threading.EventResetMode]::AutoReset, $Name, [ref]$created, $sec)
+        $h = [System.Threading.EventWaitHandle]::new($false, [System.Threading.EventResetMode]::AutoReset, $Name, [ref]$created, $sec)
+        if (-not $created -and -not (Test-CgTrustedOwner $h) -and $Name -like 'Global\*') {
+            $h.Dispose()
+            $script:CgHealSquatted = $true
+            return $null
+        }
+        return $h
     } catch { return $null }
 }
 
 # Окно: попросить сторожа проверить и починить сейчас.
-# $false — сторожа нет или он старой версии и события не создаёт.
+# $false — сторожа нет, он старой версии и события не создаёт, или
+# событие под этим именем создал не он (тогда просить некого).
+# -AnyOwner — только для проверок (tests\): там событие создаёт сам тест.
 function Send-CgHealRequest {
-    param([string]$Name = $script:CgHealEventName)
+    param([string]$Name = $script:CgHealEventName, [switch]$AnyOwner)
     try {
-        $h = [System.Threading.EventWaitHandle]::OpenExisting($Name, [System.Security.AccessControl.EventWaitHandleRights]'Modify, Synchronize')
-        try { return [bool]$h.Set() } finally { $h.Dispose() }
+        $h = [System.Threading.EventWaitHandle]::OpenExisting($Name, [System.Security.AccessControl.EventWaitHandleRights]'Modify, Synchronize, ReadPermissions')
+        try {
+            if (-not $AnyOwner -and -not (Test-CgTrustedOwner $h)) { return $false }
+            return [bool]$h.Set()
+        } finally { $h.Dispose() }
     } catch { return $false }
 }
 
-# Есть ли у сторожа ухо для просьб (сторож 3.3 и новее)
+# Есть ли у сторожа ухо для просьб (сторож 3.3 и новее) и его ли оно
 function Test-CgHealSignal {
-    param([string]$Name = $script:CgHealEventName)
+    param([string]$Name = $script:CgHealEventName, [switch]$AnyOwner)
     try {
-        $h = [System.Threading.EventWaitHandle]::OpenExisting($Name, [System.Security.AccessControl.EventWaitHandleRights]::Synchronize)
-        $h.Dispose(); return $true
-    } catch [System.UnauthorizedAccessException] { return $true } catch { return $false }
+        $h = [System.Threading.EventWaitHandle]::OpenExisting($Name, [System.Security.AccessControl.EventWaitHandleRights]'Synchronize, ReadPermissions')
+        try { return ($AnyOwner -or (Test-CgTrustedOwner $h)) } finally { $h.Dispose() }
+    } catch { return $false }
 }
 
 function Write-CgProtectReport {

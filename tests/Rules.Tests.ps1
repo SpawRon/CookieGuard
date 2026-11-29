@@ -196,16 +196,30 @@ Remove-Item -LiteralPath (Get-CgProtectReportPath) -Force
 
 '--- heal request channel'
 $evName = 'Local\CookieGuard.Test.' + [guid]::NewGuid().ToString('N').Substring(0, 8)
-Check 'no listener -> request not delivered' (-not (Send-CgHealRequest -Name $evName))
+Check 'no listener -> request not delivered' (-not (Send-CgHealRequest -Name $evName -AnyOwner))
 $ev = New-CgHealSignal -Name $evName
 Check 'listener created' ($null -ne $ev)
 if ($ev) {
     Check 'nothing asked yet' (-not $ev.WaitOne(0))
-    Check 'request delivered' (Send-CgHealRequest -Name $evName)
+    Check 'request delivered' (Send-CgHealRequest -Name $evName -AnyOwner)
     Check 'listener sees the request' ($ev.WaitOne(0))
     Check 'request is consumed once (auto reset)' (-not $ev.WaitOne(0))
-    Check 'listener detectable' (Test-CgHealSignal -Name $evName)
+    Check 'listener detectable' (Test-CgHealSignal -Name $evName -AnyOwner)
+    if (-not $isAdmin) {
+        # событие, созданное обычным пользователем, — не сторожа
+        Check 'window refuses an event a user created' (-not (Send-CgHealRequest -Name $evName))
+        Check 'window does not count it as the guard' (-not (Test-CgHealSignal -Name $evName))
+    }
     $ev.Dispose()
+}
+# Имя в Global\ заняли раньше сторожа — сторож его не берёт и поднимает тревогу
+if (-not $isAdmin) {
+    $gName = 'Global\CookieGuard.Test.' + [guid]::NewGuid().ToString('N').Substring(0, 8)
+    $squat = New-Object System.Threading.EventWaitHandle($false, [System.Threading.EventResetMode]::AutoReset, $gName)
+    $g2 = New-CgHealSignal -Name $gName
+    Check 'guard refuses a squatted Global name' ($null -eq $g2 -and $script:CgHealSquatted) "$g2 / $script:CgHealSquatted"
+    if ($g2) { $g2.Dispose() }
+    $squat.Dispose()
 }
 
 '--- key watch: Local State back under audit on the same tick'

@@ -210,7 +210,18 @@ $codeStamp = Get-CgCodeStamp
 # Ухо для просьб окна «проверь и почини сейчас» (lib\Protect.ps1)
 $script:HealSignal = New-CgHealSignal
 $script:HealServedAt = [datetime]::MinValue
-if (-not $script:HealSignal) { Write-CgLog 'WARN' 'Событие для просьб окна не создано: «Починить» без прав администратора будет просить повышения' }
+$script:HealLoggedAt = [datetime]::MinValue
+$script:HealPending = $false
+if ($script:CgHealSquatted) {
+    # Имя заняла чужая программа: она слышала бы просьбы окна вместо
+    # сторожа. Просьбы отключены (окно попросит права администратора), и
+    # это повод разобраться — так ведёт себя тот, кто мешает защите.
+    $msg = 'Имя события для просьб окна (' + $script:CgHealEventName + ') заняла чужая программа'
+    Write-CgLog 'WARN' $msg
+    Write-CgEventRecord (New-CgEvent 'WARN' 'Защита' $msg 'Сторож его не взял: просьбы «Починить» без прав администратора отключены, окно будет просить права. Защита при этом работает как обычно. Чтобы найти, кто держит имя, поможет Process Explorer (поиск по «CookieGuard.HealNow»).') 'guard'
+} elseif (-not $script:HealSignal) {
+    Write-CgLog 'WARN' 'Событие для просьб окна не создано: «Починить» без прав администратора будет просить повышения'
+}
 
 function Write-CgHeartbeat {
     $t = '{0}|v2|{1}|{2}' -f (Get-Date).ToString('o'), $PID, $codeStamp
@@ -242,11 +253,16 @@ while ($true) {
     # Просьба окна: проверить и починить сейчас, а не через минуту.
     # Не чаще раза в восемь секунд: подать событие может любой, и
     # заставить сторожа крутить проверку без перерыва нельзя.
-    $asked = $false
-    try { if ($script:HealSignal) { $asked = $script:HealSignal.WaitOne(0) } } catch { }
-    if ($asked -and ((Get-Date) - $script:HealServedAt).TotalSeconds -ge 8) {
+    # Просьба, пришедшая раньше восьми секунд, не теряется, а ждёт:
+    # окно ждёт ответа и иначе решило бы, что сторож молчит.
+    try { if ($script:HealSignal -and $script:HealSignal.WaitOne(0)) { $script:HealPending = $true } } catch { }
+    if ($script:HealPending -and ((Get-Date) - $script:HealServedAt).TotalSeconds -ge 8) {
+        $script:HealPending = $false
         $script:HealServedAt = Get-Date
-        Write-CgLog 'INFO' 'Окно попросило проверить защиту сейчас'
+        if (((Get-Date) - $script:HealLoggedAt).TotalMinutes -ge 1) {
+            Write-CgLog 'INFO' 'Окно попросило проверить защиту сейчас'
+            $script:HealLoggedAt = Get-Date
+        }
         try { Watch-Defenses 'request' } catch { Write-CgLog 'WARN' ("Сбой проверки защиты: $($_.Exception.Message)") }
         $lastWatch = Get-Date
         Write-CgHeartbeat; $lastBeat = Get-Date
