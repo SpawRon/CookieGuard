@@ -142,8 +142,17 @@ function Install-CgUpdate {
 
     $res = [PSCustomObject]@{ Ok = $false; Copied = 0; Locked = @(); Error = '' }
 
-    Initialize-CgTls
     $root = Get-CgRoot
+    # Рабочая копия репозитория (рядом папка .git): обновление из архива
+    # переписало бы её файлами ветки main и удалило бы новые модули —
+    # то есть чужие несохранённые правки. Так однажды и случилось с
+    # копией, из которой запускали окно для проверки. Такую копию
+    # обновляет git, а не кнопка.
+    if (Test-Path -LiteralPath (Join-Path $root '.git')) {
+        $res.Error = 'Это рабочая копия репозитория (в папке есть .git). Обновление из архива переписало бы ваши правки — обновляйте её через git.'
+        return $res
+    }
+    Initialize-CgTls
     $work = Join-Path ([IO.Path]::GetTempPath()) ('CookieGuard-update-' + [Guid]::NewGuid().ToString('N').Substring(0, 10))
     $zip = Join-Path $work 'update.zip'
     $unpack = Join-Path $work 'unpack'

@@ -2481,6 +2481,8 @@ $ui.NavSettings.Add_Click({ Show-CgPage 'settings' })
 # выбранную строку её таблицы или уходит. Прежде разбор находки висел
 # и над «Параметрами», сжимая строки настроек до столбика.
 function Sync-CgInspectorToPage {
+    # при запуске раздел выбирается раньше, чем объявлены таблицы
+    if (-not (Get-Command Get-CgGridFor -ErrorAction SilentlyContinue)) { return }
     $key = ''
     foreach ($k in $script:CgPageByKey.Keys) { if ($script:CgPageByKey[$k] -eq $ui.Tabs.SelectedIndex) { $key = $k; break } }
     $g = $null

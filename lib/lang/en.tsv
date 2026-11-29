@@ -2216,3 +2216,4 @@ AppData — место, куда любая программа пишет без
 Агент	Agent
 Имя события для просьб окна ({0}) заняла чужая программа	The name of the window request event ({0}) was taken by another program
 Сторож его не взял: просьбы «Починить» без прав администратора отключены, окно будет просить права. Защита при этом работает как обычно. Чтобы найти, кто держит имя, поможет Process Explorer (поиск по «CookieGuard.HealNow»).	The guard did not take it: “Fix” requests without administrator rights are off, and the window will ask for rights. Protection itself works as usual. Process Explorer (search for “CookieGuard.HealNow”) shows who holds the name.
+Это рабочая копия репозитория (в папке есть .git). Обновление из архива переписало бы ваши правки — обновляйте её через git.	This is a working copy of the repository (the folder has .git). Updating from the archive would overwrite your changes — update it with git.
