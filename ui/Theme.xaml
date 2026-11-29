@@ -350,7 +350,7 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="ListBoxItem">
-            <Grid Height="36">
+            <Grid Height="34">
               <Border x:Name="bg" Background="Transparent"/>
               <!-- Полоска не возникает, а вырастает: глаз успевает
                    заметить, КУДА переехал выбор. -->
@@ -358,7 +358,7 @@
                       HorizontalAlignment="Left" Opacity="0" RenderTransformOrigin="0.5,0.5">
                 <Border.RenderTransform><ScaleTransform ScaleY="0.25"/></Border.RenderTransform>
               </Border>
-              <ContentPresenter VerticalAlignment="Center" Margin="16,0,12,0"/>
+              <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Stretch" Margin="16,0,12,0"/>
             </Grid>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bg" Property="Background" Value="{StaticResource HoverBg}"/></Trigger>
@@ -933,6 +933,129 @@
         <Setter.Value>
           <ControlTemplate TargetType="Separator">
             <Border Height="1" Background="{StaticResource Line}" Margin="8,4"/>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- ============ 3.3: живые метки и тихие кнопки ============ -->
+
+    <!-- Счётчик у раздела: сколько ждёт внимания. Квадратный, как всё
+         в окне; цвет задаёт код (красный — критичное, серый — просто
+         число). -->
+    <Style x:Key="NavBadge" TargetType="Border">
+      <Setter Property="MinWidth" Value="20"/>
+      <Setter Property="Height" Value="18"/>
+      <Setter Property="Padding" Value="5,0"/>
+      <Setter Property="CornerRadius" Value="2"/>
+      <Setter Property="Background" Value="{StaticResource ControlBgHi}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource StrongLine}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="Margin" Value="8,0,0,0"/>
+    </Style>
+    <Style x:Key="NavBadgeText" TargetType="TextBlock">
+      <Setter Property="FontFamily" Value="{StaticResource FontMono}"/>
+      <Setter Property="FontSize"   Value="10.5"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="{StaticResource TextDim}"/>
+      <Setter Property="HorizontalAlignment" Value="Center"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+
+    <!-- Кнопка без вида: под ней — обычная разметка (квадраты частей
+         защиты, точка сторожа). Видна только курсором-рукой и лёгкой
+         подсветкой под указателем. -->
+    <Style x:Key="BareBtn" TargetType="Button">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{StaticResource TextDim}"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="b" Background="{TemplateBinding Background}" Padding="6,3" Margin="-6,-3">
+              <ContentPresenter VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{StaticResource HoverBg}"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- Ссылка-действие: «все события →», «Проверить сейчас» -->
+    <Style x:Key="LinkBtn" TargetType="Button">
+      <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+      <Setter Property="FontFamily" Value="{StaticResource FontBody}"/>
+      <Setter Property="FontSize"   Value="12.5"/>
+      <Setter Property="Cursor"     Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid Background="Transparent">
+              <ContentPresenter x:Name="c" VerticalAlignment="Center"/>
+              <Border x:Name="ul" Height="1" Background="{StaticResource Accent}" VerticalAlignment="Bottom" Margin="0,0,0,-2" Opacity="0"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Foreground" Value="{StaticResource AccentHi}"/>
+                <Setter TargetName="ul" Property="Opacity" Value="0.6"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- Плашка в заголовке окна: теперь кнопка, ведёт туда, о чём говорит -->
+    <Style x:Key="ChipBtn" TargetType="Button">
+      <Setter Property="Foreground" Value="{StaticResource TextDim}"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="b" CornerRadius="2" Padding="10,3" BorderBrush="{StaticResource Line}" BorderThickness="1" Background="Transparent">
+              <ContentPresenter VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource HoverLine}"/>
+                <Setter TargetName="b" Property="Background" Value="{StaticResource HoverBg}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- «Параметры» внизу столбца разделов: та же строка, что раздел,
+         с той же полоской выбора (Tag = "on" — открыто). -->
+    <Style x:Key="NavPinned" TargetType="Button">
+      <Setter Property="Foreground" Value="{StaticResource TextDim}"/>
+      <Setter Property="FontFamily" Value="{StaticResource FontBody}"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid Height="40">
+              <Border x:Name="bg" Background="Transparent"/>
+              <Border x:Name="bar" Width="2" Background="{StaticResource Accent}" HorizontalAlignment="Left" Opacity="0"/>
+              <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Stretch" Margin="16,0,12,0"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bg" Property="Background" Value="{StaticResource HoverBg}"/></Trigger>
+              <Trigger Property="Tag" Value="on">
+                <Setter TargetName="bg" Property="Background" Value="{StaticResource ControlBg}"/>
+                <Setter TargetName="bar" Property="Opacity" Value="1"/>
+                <Setter Property="Foreground" Value="{StaticResource Text}"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>

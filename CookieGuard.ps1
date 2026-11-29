@@ -34,6 +34,8 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
 . (Join-Path $PSScriptRoot 'lib\Ui.MainXaml.ps1')
 . (Join-Path $PSScriptRoot 'lib\Ui.Inspector.ps1')
 . (Join-Path $PSScriptRoot 'lib\Ui.ScanBox.ps1')
+. (Join-Path $PSScriptRoot 'lib\Ui.Protect.ps1')
+. (Join-Path $PSScriptRoot 'lib\Ui.Live.ps1')
 
 $ErrorActionPreference = 'Continue'
 
@@ -65,7 +67,7 @@ Set-CgDialogOwner $win
 # 1920×1080 читается с трудом. Всё содержимое увеличивается разом,
 # а окно — вместе с ним, но не больше рабочей области экрана.
 $script:CgUiScale = 1.1
-try { $v = [double](Get-CgSettings).UiScale; if ($v -ge 0.9 -and $v -le 1.6) { $script:CgUiScale = $v } } catch { }
+try { $v = [double](Get-CgPref 'UiScale'); if ($v -ge 0.9 -and $v -le 1.6) { $script:CgUiScale = $v } } catch { }
 if ($script:CgUiScale -ne 1.0 -and $win.Content -is [System.Windows.FrameworkElement]) {
     $win.Content.LayoutTransform = New-Object System.Windows.Media.ScaleTransform($script:CgUiScale, $script:CgUiScale)
 }
@@ -107,7 +109,19 @@ foreach ($n in @('ChipAdmin','ChipAudit','ChipMon','BtnScan','BtnMon','Cards','B
                  'BtnFixAll','BtnFixAll2','BtnExtVerify',
                  'SbAddFiles','SbAddFolder','SbClear','SbDeep','SbCheck','SbDropHint','SbListBox','SbGrid','SbStatus','SbProgress',
                  'CmbLang','LangSub','BtnLangRestart',
-                 'AdStats','BtnAdInstall','BtnAdLists','BtnAdFolder')) {
+                 'AdStats','BtnAdInstall','BtnAdLists','BtnAdFolder',
+                 # 3.3
+                 'ChipProtBtn','ChipProtDot','ChipMonBtn','PulseTrack','PulseBase','PulseBar',
+                 'NavSettings','NavSettingsLabel','NavSettingsNum','NavVersion',
+                 'NavBadgeGuard','NavBadgeGuardText','NavBadgeMon','NavBadgeMonText','NavBadgeFind','NavBadgeFindText','NavBadgeQuar','NavBadgeQuarText',
+                 'HeroRing1','HeroRing2','HeroDisc','HeroShield','HeroGlyph','HeroPartsBtn','HeroParts','HeroPartsText',
+                 'BtnRecentAll','RecentList','RecentEmpty',
+                 'ProtSourceBox','ProtSourceDot','ProtSource','BtnProtRecheck','BtnDiag2',
+                 'DbStats','DbSource','GridDb','KeyStat','HealList','HealEmpty','AboutText',
+                 'MonHist','MonHistText','StatusGuardBtn','StatusDot','StatusGuard',
+                 'Snack','SnackBar','SnackGlyph','SnackTitle','SnackText','SnackClose',
+                 'HeroGlow','HeroGlowStop','FindEmpty','FindEmptyHead','FindEmptySub','BtnFindEmptyScan',
+                 'PageBusy','PageBusyText','PageBusyStep')) {
     $ui[$n] = $win.FindName($n)
 }
 
@@ -194,6 +208,20 @@ function Use-CgProbe {
     return $v
 }
 
+# Снимок без ожидания. Плашка в заголовке, счётчик у раздела и щит на
+# обзоре спрашивают о частях защиты часто, а живой опрос — полторы
+# секунды в потоке окна. Есть снимок — он и отдаётся; старше минуты —
+# фоновый опрос освежит его и перерисует всё сам (Show-CgProbed).
+function Get-CgProbeCached {
+    param([string]$Key, [int]$MaxAge = 60)
+    if ($script:CgProbe.ContainsKey($Key)) {
+        $at = $script:CgProbeAt[$Key]
+        if (-not $at -or ((Get-Date) - $at).TotalSeconds -gt $MaxAge) { Start-CgProbe }
+        return $script:CgProbe[$Key]
+    }
+    return (Use-CgProbe $Key)
+}
+
 # Опросы, которые кэшируются. Один и тот же список работает и в
 # окне, и в фоновом потоке: там те же модули.
 $script:CgProbeSet = {
@@ -202,35 +230,51 @@ $script:CgProbeSet = {
         targets   = { @(Get-CgTargetFiles).Count }
         protect   = { @(Get-CgProtectStatus) }
         dns       = { @(Get-CgDnsState) }
-        guardtask = { [bool](Get-ScheduledTask -TaskName 'CookieGuard Watcher' -ErrorAction SilentlyContinue) }
+        # Без прав задачу SYSTEM не видно: тогда отвечает сторож, а без
+        # его отчёта — то, что он вообще жив
+        guardtask = {
+            $t = Test-CgTask 'CookieGuard Watcher'
+            if ($null -ne $t) { $t }
+            else {
+                $r = Read-CgProtectReport
+                if ($r -and $r.Parts.ContainsKey('guard')) { [bool]$r.Parts['guard'].On } else { [bool](Get-CgGuardInfo).Alive }
+            }
+        }
         adblock   = { Get-CgAdBlockStatus }
+        dbview    = { Get-CgAuditFileView }
     }
 }
 $script:CgProbeGet = & $script:CgProbeSet
 
 $probeScript = {
-    param($sync, $set)
+    param($sync, $set, $only)
     try {
         foreach ($m in @('Core', 'Checks', 'Hosts', 'Monitor', 'Protect', 'Network', 'Agents', 'SafeDns', 'AdBlock')) {
             . (Join-Path $sync.Root "lib\$m.ps1")
         }
         # Расширение — к коду этой версии программы (только если его ставили)
-        try { $null = Sync-CgAdBlockFiles } catch { }
+        if (-not $only) { try { $null = Sync-CgAdBlockFiles } catch { } }
         $out = @{}
         $q = & ([scriptblock]::Create($set))
-        foreach ($k in $q.Keys) { try { $out[$k] = & $q[$k] } catch { } }
+        foreach ($k in $q.Keys) {
+            if ($only -and $k -notin $only) { continue }
+            try { $out[$k] = & $q[$k] } catch { }
+        }
         $sync.Probe = $out
     } catch { $sync.Error = "опрос системы: $($_.Exception.Message)" }
     $sync.ProbeDone = $true
 }
 
+# -Only — только эти опросы. Сторож присылает новый отчёт раз в
+# минуту, и ради него незачем заново спрашивать антивирус и DNS.
 function Start-CgProbe {
+    param([string[]]$Only = @())
     if ($app.ProbePs) { return }
     $sync.ProbeDone = $false; $sync.Probe = $null
     $rs = [runspacefactory]::CreateRunspace()
     $rs.ApartmentState = 'MTA'; $rs.Open()
     $ps = [powershell]::Create(); $ps.Runspace = $rs
-    $null = $ps.AddScript($probeScript).AddArgument($sync).AddArgument($script:CgProbeSet.ToString())
+    $null = $ps.AddScript($probeScript).AddArgument($sync).AddArgument($script:CgProbeSet.ToString()).AddArgument(@($Only))
     $null = $ps.BeginInvoke()
     $app.ProbePs = $ps; $app.ProbeRs = $rs
 }
@@ -244,6 +288,7 @@ function Show-CgProbed {
         Update-DnsStats
         Update-CgAdStats
         Update-CgAutoUi
+        Update-CgAbout
     } finally { $script:CgProbeServe = $false }
 }
 
@@ -300,16 +345,30 @@ function New-Card {
 function Update-Cards {
     $ui.Cards.Children.Clear()
 
-    $auditOn = Test-CgAuditEnabled
-    if ($auditOn) {
-        $null = $ui.Cards.Children.Add((New-Card 'Аудит доступа к файлам' 'включён' '#4ADE80' 'Windows записывает, кто открывает cookie'))
-        $ui.ChipAudit.Text = (T 'аудит: вкл')
-        $ui.ChipAudit.Foreground = '#4ADE80'
+    # Аудит и сторож — из общего ответа о частях защиты. Прежде плитка
+    # спрашивала auditpol сама и без прав администратора всегда
+    # показывала «выключен» красным — при включённом аудите.
+    $pv = Get-CgProtView
+    $fa = @($pv.Parts | Where-Object { $_.Key -eq 'fsaudit' })[0]
+    $by = $(if ($fa -and "$($fa.Source)" -eq 'guard') { ' · ' + (T 'по данным сторожа') } else { '' })
+    if ($fa -and $fa.On -eq $true) {
+        $null = $ui.Cards.Children.Add((New-Card 'Аудит доступа к файлам' 'включён' '#4ADE80' ((T 'Windows записывает, кто открывает cookie') + $by)))
+    } elseif ($fa -and $fa.On -eq $false) {
+        $null = $ui.Cards.Children.Add((New-Card 'Аудит доступа к файлам' 'выключен' '#FF5E5E' ((T 'Без него не видно, кто брал cookie') + $by)))
     } else {
-        $null = $ui.Cards.Children.Add((New-Card 'Аудит доступа к файлам' 'выключен' '#FF5E5E' 'Без него не видно, кто брал cookie'))
-        $ui.ChipAudit.Text = (T 'аудит: выкл')
-        $ui.ChipAudit.Foreground = '#FF5E5E'
+        $null = $ui.Cards.Children.Add((New-Card 'Аудит доступа к файлам' 'не видно' '#7C8694' 'Окну без прав не видно, а сторож не ответил'))
     }
+    $g = $pv.Guard
+    if ($g.Alive -and (Test-CgGuardCurrent)) {
+        $null = $ui.Cards.Children.Add((New-Card 'Сторож' 'работает' '#4ADE80' ((T 'от SYSTEM · отметился {0} с назад') -f [int]$g.Age)))
+    } elseif ($g.Alive) {
+        $null = $ui.Cards.Children.Add((New-Card 'Сторож' 'старая версия' '#FFB340' 'Перезапустится сам или по «Починить»'))
+    } elseif ($pv.Auto) {
+        $null = $ui.Cards.Children.Add((New-Card 'Сторож' 'молчит' '#FF5E5E' 'Не отмечался больше полутора минут'))
+    } else {
+        $null = $ui.Cards.Children.Add((New-Card 'Сторож' 'не установлен' '#7C8694' 'Без автозащиты наблюдение — только при открытом окне'))
+    }
+    Update-CgProtChip $pv
 
     # Спрашиваем не только Defender: под сторонним антивирусом Windows
     # штатно держит его выключенным, и красная плитка была бы ложной тревогой.
@@ -380,47 +439,74 @@ function Get-CgPlural {
     return $Many
 }
 
-# Три крупных числа наверху обзора и линейка под ними. Заголовок
-# страницы говорит итог словами: «10 критичных находок ждут
-# разбора» читается быстрее, чем слово «Обзор» над тремя цифрами.
+# Обзор 3.3. Заголовок говорит сначала о защите: «меня сейчас
+# охраняют?» — первый вопрос, с которым программу открывают. Итог
+# проверки — следом, если защита в порядке. Три числа и линейка под
+# ними — как в 2.0.
 function Update-CgHero {
     param($BaselineDate)
     $star = [System.Windows.GridUnitType]::Star
     $ui.HeroQuar.Text = "$(@(Get-CgQuarantineList).Count)"
+    $pv = Get-CgProtView
+    Update-CgHeroEmblem $pv
+    Update-CgHeroParts $pv
 
-    if (-not $app.LastScan) {
+    $c = 0; $w = 0
+    if ($app.LastScan) {
+        $c = @($app.Findings | Where-Object { $_.Severity -eq 'CRIT' }).Count
+        $w = @($app.Findings | Where-Object { $_.Severity -eq 'WARN' }).Count
+        $ui.HeroCrit.Text = "$c"; $ui.HeroWarn.Text = "$w"
+        $t = $c + $w
+        $ui.HeroTotal.Text = '{0} {1}' -f $t, (Get-CgPlural $t 'находка' 'находки' 'находок')
+        $rest = 0; if (-not $t) { $rest = 1 }
+        $ui.HeroBarCrit.Width = [System.Windows.GridLength]::new($c, $star)
+        $ui.HeroBarWarn.Width = [System.Windows.GridLength]::new($w, $star)
+        $ui.HeroBarRest.Width = [System.Windows.GridLength]::new($rest, $star)
+    } else {
         $ui.HeroCrit.Text = '—'; $ui.HeroWarn.Text = '—'
-        $ui.HeroHead.Text = (T 'Обзор')
-        $ui.HeroSub.Text  = (T 'Проверки ещё не было — нажмите «Проверить систему».')
         $ui.HeroTotal.Text = (T 'проверки ещё не было')
         $ui.HeroBarCrit.Width = [System.Windows.GridLength]::new(0, $star)
         $ui.HeroBarWarn.Width = [System.Windows.GridLength]::new(0, $star)
         $ui.HeroBarRest.Width = [System.Windows.GridLength]::new(1, $star)
-        return
     }
 
-    $c = @($app.Findings | Where-Object { $_.Severity -eq 'CRIT' }).Count
-    $w = @($app.Findings | Where-Object { $_.Severity -eq 'WARN' }).Count
-    $ui.HeroCrit.Text = "$c"
-    $ui.HeroWarn.Text = "$w"
+    # Пока проверки не было, главная кнопка обзора — сама проверка
+    if ($app.LastScan) { $ui.HeroGo.Content = (T 'Разобрать находки  →'); $ui.HeroGo.Tag = 'find' }
+    else { $ui.HeroGo.Content = (T 'Проверить систему'); $ui.HeroGo.Tag = 'scan' }
 
+    $scanLine = ''
+    if ($app.LastScan) { $scanLine = (T 'Проверка {0} в {1}.') -f $app.LastScan.ToString('dd.MM.yyyy'), $app.LastScan.ToString('HH:mm') }
+    else { $scanLine = (T 'Проверки системы ещё не было — «Проверить систему» слева.') }
+    if ($BaselineDate) { $scanLine += ' ' + ((T 'Эталон снят {0} в {1}.') -f $BaselineDate.ToString('dd.MM.yyyy'), $BaselineDate.ToString('HH:mm')) }
+
+    switch ($pv.State) {
+        'silent' {
+            $ui.HeroHead.Text = (T 'Сторож молчит')
+            $ui.HeroSub.Text = (T 'Пока сторож не отмечается, за базами cookie никто не следит. Откройте «Защиту» — там «Починить».') + ' ' + $scanLine
+            return
+        }
+        'broken' {
+            $n = $pv.Bad.Count
+            $ui.HeroHead.Text = $(if ($n -eq 1) { (T 'Одна часть защиты не работает') } else { ((T 'Частей защиты не работает: {0}') -f $n) })
+            $ui.HeroSub.Text = (T 'Что именно и почему — на странице «Защита».') + ' ' + $scanLine
+            return
+        }
+        'off' {
+            $ui.HeroHead.Text = (T 'Защита выключена')
+            $ui.HeroSub.Text = (T 'Наблюдение идёт, только пока открыто окно. Автозащита включается на странице «Защита».') + ' ' + $scanLine
+            return
+        }
+    }
     if ($c) {
         $ui.HeroHead.Text = (T '{0} {1} разбора') -f $c, (Get-CgPlural $c 'критичная находка ждёт' 'критичные находки ждут' 'критичных находок ждут')
-    } elseif ($w) {
-        $ui.HeroHead.Text = (T 'Критичного нет')
+    } elseif ($app.LastScan -and $w) {
+        $ui.HeroHead.Text = (T 'Под защитой · критичного нет')
+    } elseif ($app.LastScan) {
+        $ui.HeroHead.Text = (T 'Под защитой · всё чисто')
     } else {
-        $ui.HeroHead.Text = (T 'Всё чисто')
+        $ui.HeroHead.Text = $(if ($pv.State -eq 'blind') { (T 'Под защитой, насколько видно') } else { (T 'Под защитой') })
     }
-    $sub = 'Проверка {0} в {1}.' -f $app.LastScan.ToString('dd.MM.yyyy'), $app.LastScan.ToString('HH:mm')
-    if ($BaselineDate) { $sub += ' Эталон снят {0} в {1}.' -f $BaselineDate.ToString('dd.MM.yyyy'), $BaselineDate.ToString('HH:mm') }
-    $ui.HeroSub.Text = (T $sub)
-
-    $t = $c + $w
-    $ui.HeroTotal.Text = '{0} {1}' -f $t, (Get-CgPlural $t 'находка' 'находки' 'находок')
-    $rest = 0; if (-not $t) { $rest = 1 }
-    $ui.HeroBarCrit.Width = [System.Windows.GridLength]::new($c, $star)
-    $ui.HeroBarWarn.Width = [System.Windows.GridLength]::new($w, $star)
-    $ui.HeroBarRest.Width = [System.Windows.GridLength]::new($rest, $star)
+    $ui.HeroSub.Text = $scanLine
 }
 
 # Разбор выбранной строки живёт в правой полосе и появляется
@@ -472,6 +558,12 @@ function Show-Detail {
     $ui.BtnKill.IsEnabled     = ($procId -gt 0)
     $ui.BtnQuar.IsEnabled     = [bool]$isFile
     $ui.BtnNeutr.IsEnabled    = (($procId -gt 0) -or $isFile)
+    # Строка базы cookie со страницы «Защита» — это то, что программа
+    # охраняет. Отправить её в карантин или «доверять» ей одним
+    # неосторожным щелчком нельзя.
+    $isDb = [bool]$Item.PSObject.Properties['Audited']
+    $ui.BtnTrust.IsEnabled = (-not $isDb)
+    if ($isDb) { $ui.BtnQuar.IsEnabled = $false; $ui.BtnNeutr.IsEnabled = $false; $ui.BtnKill.IsEnabled = $false }
 
     Update-FixButtons $Item
 }
@@ -998,6 +1090,7 @@ function Refresh-Quar {
     $app.Quar = @(Get-CgQuarantineList)
     $ui.GridQuar.ItemsSource = $app.Quar
     $ui.QuarStats.Text = ((T "в карантине: {0}") -f $app.Quar.Count)
+    Update-CgNavBadges
 }
 $ui.BtnQuarRefresh.Add_Click({ Refresh-Quar })
 $ui.BtnQuarFolder.Add_Click({ Start-Process explorer.exe (Get-CgQuarantineDir) })
@@ -1061,7 +1154,7 @@ $ui.BtnGuardOff.Add_Click({
 # ------------------------------------------------------------
 #  Выбор строки в любой таблице
 # ------------------------------------------------------------
-foreach ($g in @($ui.GridMon, $ui.GridFind, $ui.GridProc, $ui.GridExt, $ui.GridAuto, $ui.GridRun, $ui.GridQuar, $ui.GridTrust, $ui.SbGrid, $ui.GridNet, $ui.GridApp)) {
+foreach ($g in @($ui.GridMon, $ui.GridFind, $ui.GridProc, $ui.GridExt, $ui.GridAuto, $ui.GridRun, $ui.GridQuar, $ui.GridTrust, $ui.SbGrid, $ui.GridNet, $ui.GridApp, $ui.GridDb)) {
     $g.Add_SelectionChanged({ Show-Detail $this.SelectedItem })
 }
 
@@ -1142,7 +1235,7 @@ function Set-CgMonChip {
 
 function Start-Monitor {
     param([switch]$Remember)
-    if ($Remember) { $null = Set-CgSetting 'MonitorOn' $true }
+    if ($Remember) { $null = Set-CgPref 'MonitorOn' $true }
     if ($sync.Running) { return }
     $sync.Stop = $false
     $sync.Error = $null
@@ -1162,8 +1255,11 @@ function Start-Monitor {
     $ui.BtnMon.Content  = (T 'Остановить монитор')
     $ui.BtnMon2.Content = (T 'Остановить монитор')
     Set-CgMonChip
-    if (-not (Test-CgAuditEnabled)) {
+    $au = Get-CgFsAuditState
+    if ($au.On -eq $false) {
         Set-Status 'Монитор запущен. Аудит выключен — обращения к cookie видны не будут, включите автозащиту в разделе «Защита».'
+    } elseif ($null -eq $au.On) {
+        Set-Status 'Монитор запущен. Включён ли аудит, окну без прав не видно, а сторож не ответил.'
     } else {
         Set-Status 'Монитор запущен — наблюдаю за обращениями к cookie, запуском программ, hosts и сетью.'
     }
@@ -1174,7 +1270,7 @@ function Start-Monitor {
 # монитор включать не надо. Закрытие окна выбор не меняет.
 function Stop-Monitor {
     param([switch]$Remember)
-    if ($Remember) { $null = Set-CgSetting 'MonitorOn' $false }
+    if ($Remember) { $null = Set-CgPref 'MonitorOn' $false }
     if (-not $sync.Running -and -not $app.MonPs) { return }
     $sync.Stop = $true
     try { if ($app.MonPs) { $null = $app.MonPs.Stop(); $app.MonPs.Dispose() } } catch { }
@@ -1202,6 +1298,8 @@ $scanScript = {
         . (Join-Path $sync.Root 'lib\Core.ps1')
         . (Join-Path $sync.Root 'lib\Checks.ps1')
         . (Join-Path $sync.Root 'lib\Trust.ps1')
+        # отчёт сторожа: без прав аудит и историю обращений видит он
+        . (Join-Path $sync.Root 'lib\Protect.ps1')
         $res = Invoke-CgFullScan -Progress { param($t) $sync.ScanStep = $t }
         $sync.ScanResults = @($res)
     } catch {
@@ -1217,6 +1315,7 @@ function Start-Scan {
     $sync.ScanDone = $false; $sync.ScanResults = $null; $sync.ScanStep = 'запуск'
     $ui.BtnScan.IsEnabled = $false; $ui.BtnScan2.IsEnabled = $false
     Set-Busy $true 'Проверяю систему...'
+    Update-CgFindEmpty
 
     $rs = [runspacefactory]::CreateRunspace()
     $rs.ApartmentState = 'MTA'
@@ -1227,6 +1326,30 @@ function Start-Scan {
     $null = $ps.AddScript($scanScript).AddArgument($sync)
     $null = $ps.BeginInvoke()
     $app.ScanRs = $rs; $app.ScanPs = $ps
+}
+
+# Пустая страница находок говорит, почему она пустая
+function Update-CgFindEmpty {
+    $scanning = (-not $ui.BtnScan.IsEnabled)
+    $shown = @($ui.GridFind.ItemsSource).Count
+    if ($scanning) {
+        $ui.FindEmpty.Visibility = 'Visible'
+        $ui.FindEmptyHead.Text = (T 'Проверяю систему...')
+        $ui.FindEmptySub.Text = (T 'Около минуты. Находки появятся здесь, как только проверка закончится; ход — в строке состояния внизу.')
+        $ui.BtnFindEmptyScan.Visibility = 'Collapsed'
+    } elseif (-not $app.LastScan -and -not @($app.Findings).Count) {
+        $ui.FindEmpty.Visibility = 'Visible'
+        $ui.FindEmptyHead.Text = (T 'Проверки ещё не было')
+        $ui.FindEmptySub.Text = (T 'Проверка смотрит защиту, автозапуск, процессы, расширения, копии баз cookie и ещё десяток мест — около минуты. Ничего не меняет сама.')
+        $ui.BtnFindEmptyScan.Visibility = 'Visible'
+    } elseif (-not $shown) {
+        $ui.FindEmpty.Visibility = 'Visible'
+        $ui.FindEmptyHead.Text = (T 'В этом срезе пусто')
+        $ui.FindEmptySub.Text = (T 'Под выбранный фильтр ничего не подошло. «Все» покажет и то, что в норме.')
+        $ui.BtnFindEmptyScan.Visibility = 'Collapsed'
+    } else {
+        $ui.FindEmpty.Visibility = 'Collapsed'
+    }
 }
 
 function Show-Findings {
@@ -1243,6 +1366,8 @@ function Show-Findings {
     $n = @($app.Findings | Where-Object { $_.Severity -eq 'NOTE' }).Count
     $ui.ScanStats.Text = (T "критично: $c    внимание: $w    заметки: $n    всего проверок: $($app.Findings.Count)")
     Update-CgFixAllButton
+    Update-CgNavBadges
+    Update-CgFindEmpty
 }
 
 # ------------------------------------------------------------
@@ -1453,6 +1578,7 @@ function Start-BgTask {
     param([string]$Kind, [string]$Text)
     if ($sync.BgBusy) { Set-Status 'Подождите, предыдущая операция ещё идёт'; return }
     $sync.BgBusy = $true; $sync.BgDone = $false; $sync.BgResult = $null; $sync.BgKind = ''; $sync.BgStep = ''
+    $app.BgRunning = $Kind; $app.BgText = $Text
     Set-Busy $true $Text
     $rs = [runspacefactory]::CreateRunspace()
     $rs.ApartmentState = 'MTA'; $rs.ThreadOptions = 'ReuseThread'; $rs.Open()
@@ -1977,6 +2103,8 @@ $timer.Add_Tick({
         $app.MonItems.Insert(0, $e)
         if ($e.Severity -in @('CRIT', 'WARN')) {
             Show-CgNotify ('CookieGuard: ' + $e.Kind) $e.Title $e.Severity
+            if ($ui.Tabs.SelectedIndex -ne $script:CgPageByKey['mon']) { $script:CgMonUnseen++ }
+            $script:CgRecentDirty = $true
         }
         if ($e.Severity -eq 'CRIT') {
             try { [System.Media.SystemSounds]::Exclamation.Play() } catch { }
@@ -1989,6 +2117,10 @@ $timer.Add_Tick({
         }
     }
     while ($app.MonItems.Count -gt 3000) { $app.MonItems.RemoveAt($app.MonItems.Count - 1) }
+    if ($script:CgRecentDirty) { $script:CgRecentDirty = $false; Update-CgRecent; Update-CgNavBadges }
+
+    # ответ сторожа на «Починить» / «Проверить сейчас»
+    if ($script:CgHealWait) { Watch-CgHealWait }
 
     if ($sync.Running -and $sync.Mode -ne $app.MonMode) { $app.MonMode = $sync.Mode; Set-CgMonChip }
     if ($sync.Counters) {
@@ -2019,6 +2151,7 @@ $timer.Add_Tick({
         $kind = $sync.BgKind
         $res = @($sync.BgResult)
         $sync.BgDone = $false; $sync.BgResult = $null; $sync.BgBusy = $false
+        $app.BgRunning = ''
         try { if ($app.BgPs) { $app.BgPs.Dispose() }; if ($app.BgRs) { $app.BgRs.Close(); $app.BgRs.Dispose() } } catch { }
         $app.BgPs = $null; $app.BgRs = $null
         switch ($kind) {
@@ -2097,6 +2230,19 @@ $timer.Add_Tick({
     # ход долгой фоновой задачи (AppData)
     if ($sync.BgBusy -and $sync.BgStep) { Set-Status ('AppData: ' + $sync.BgStep) }
 
+    # Открытая страница ждёт своей долгой задачи — говорим об этом на ней
+    $busyPage = @{ procs = 'proc'; net = 'net'; appdata = 'appdata'; exts = 'ext'; extverify = 'ext'; auto = 'auto'; runs = 'run' }["$($app.BgRunning)"]
+    if ($sync.BgBusy -and $busyPage -and $ui.Tabs.SelectedIndex -eq $script:CgPageByKey[$busyPage]) {
+        if ($ui.PageBusy.Visibility -ne 'Visible') {
+            $ui.PageBusy.Opacity = 0; $ui.PageBusy.Visibility = 'Visible'
+            $ui.PageBusy.BeginAnimation([System.Windows.UIElement]::OpacityProperty, (New-CgAnim 1 180))
+        }
+        $ui.PageBusyText.Text = (T "$($app.BgText)")
+        $ui.PageBusyStep.Text = $(if ($sync.BgStep) { (T "$($sync.BgStep)") } elseif ($app.BgRunning -in @('exts', 'extverify') -and $sync.ScanStep) { (T "$($sync.ScanStep)") } else { '' })
+    } elseif ($ui.PageBusy.Visibility -eq 'Visible') {
+        $ui.PageBusy.Visibility = 'Collapsed'
+    }
+
     # сканирование
     if ($ui.Progress.Visibility -eq 'Visible' -and $sync.ScanStep -and -not $sync.BgBusy) {
         Set-Status ('Проверяю систему: ' + $sync.ScanStep)
@@ -2110,6 +2256,7 @@ $timer.Add_Tick({
         Show-Findings
         Update-Cards
         $ui.BtnScan.IsEnabled = $true; $ui.BtnScan2.IsEnabled = $true
+        Update-CgFindEmpty
         Set-Busy $false
         $c = @($app.Findings | Where-Object { $_.Severity -eq 'CRIT' }).Count
         $w = @($app.Findings | Where-Object { $_.Severity -eq 'WARN' }).Count
@@ -2123,11 +2270,35 @@ $timer.Add_Tick({
 })
 $timer.Start()
 
+# Медленный такт: пульс сторожа, счётчики, сутки монитора. Отметку
+# «жив» сторож пишет раз в 20 секунд — чаще смотреть незачем.
+$script:CgRecentDirty = $false
+$slowTimer = New-Object System.Windows.Threading.DispatcherTimer
+$slowTimer.Interval = [TimeSpan]::FromSeconds(5)
+$slowTimer.Add_Tick({
+    try { Update-CgGuardPulse } catch { }
+    try { if ($ui.Tabs.SelectedIndex -eq $script:CgPageByKey['mon']) { Update-CgMonHist } } catch { }
+    # отчёт сторожа обновился — плиты защиты и плашка заголовка тоже
+    try {
+        $p = Get-CgProtectReportPath
+        $w = $(if (Test-Path -LiteralPath $p) { [IO.File]::GetLastWriteTimeUtc($p) } else { [datetime]::MinValue })
+        if ($w -ne $script:CgReportSeen) {
+            $script:CgReportSeen = $w
+            if ($script:CgReportSeenOnce) { $script:CgProbeAt['protect'] = $null; Start-CgProbe -Only @('protect', 'dbview', 'guardtask') }
+            $script:CgReportSeenOnce = $true
+        }
+    } catch { }
+})
+$script:CgReportSeen = [datetime]::MinValue
+$script:CgReportSeenOnce = $false
+$slowTimer.Start()
+
 # ------------------------------------------------------------
 #  Запуск
 # ------------------------------------------------------------
 $win.Add_Closing({
     $timer.Stop()
+    $slowTimer.Stop()
     Stop-Monitor
     try { if ($script:TrayIcon) { $script:TrayIcon.Visible = $false; $script:TrayIcon.Dispose() } } catch { }
 })
@@ -2196,6 +2367,13 @@ $tips = @{
     ChkRunOnlyBad  = 'Показывать только необычные запуски.'
     BtnSaveReport  = 'Сохранить находки в текстовый отчёт.'
     BtnMonClear    = 'Очистить список событий монитора.'
+    BtnProtRecheck = 'Попросить сторожа проверить каждую часть защиты прямо сейчас, а не через минуту. Без прав администратора — тоже: просьба идёт сторожу, он работает от SYSTEM.'
+    BtnDiag2       = 'Разбор предпосылок: права, политика аудита, службы, журнал безопасности, файлы браузеров.'
+    GridDb         = 'Каждая база cookie и паролей каждого профиля и ключ шифрования Local State. Состояние без прав администратора — по ответу сторожа.'
+    BtnRecentAll   = 'Открыть монитор со всеми событиями.'
+    HeroPartsBtn   = 'По квадрату на каждую часть защиты. Щелчок — страница «Защита».'
+    NavSettings    = 'Параметры: авто-карантин, DNS, блокировщик рекламы, VirusTotal, эталон, масштаб, язык, версия.'
+    ChipMonBtn     = 'Монитор событий. Щелчок — открыть.'
 }
 foreach ($k in $tips.Keys) {
     if ($ui[$k]) { $ui[$k].ToolTip = (T $tips[$k]) }
@@ -2267,28 +2445,46 @@ $win.Add_StateChanged({
 #  выбираются, поэтому номер строки и номер страницы не
 #  совпадают — нужна карта.
 # ------------------------------------------------------------
-# Строка списка разделов → вкладка. Сеть и AppData — вкладки 12 и 13:
-# новые страницы добавлены в конец, чтобы не сдвигать прежние номера.
-$script:CgNavToPage = @{ 0 = 0; 1 = 1; 2 = 2; 4 = 3; 5 = 12; 6 = 4; 7 = 5; 8 = 6; 9 = 7; 10 = 8; 12 = 13; 13 = 9; 14 = 10; 15 = 11 }
+# Строка списка разделов → вкладка. Вкладки не переставляются: новые
+# страницы добавляются в конец (Сеть и AppData — 12 и 13, Параметры —
+# 14), а порядок разделов в столбце задаёт эта карта.
+# 3.3: столбец сгруппирован по смыслу — «сейчас» (обзор, защита,
+# монитор), «разбор системы», «хранилище»; параметры прибиты к низу.
+$script:CgNavToPage = @{ 0 = 0; 1 = 1; 2 = 3; 4 = 4; 5 = 2; 6 = 5; 7 = 6; 8 = 7; 9 = 8; 10 = 12; 11 = 13; 13 = 9; 14 = 10; 15 = 11 }
 $script:CgPageByKey = @{
     'over' = 0; 'guard' = 1; 'files' = 2; 'mon' = 3; 'find' = 4; 'proc' = 5; 'ext' = 6
-    'auto' = 7; 'run' = 8; 'quar' = 9; 'trust' = 10; 'log' = 11; 'net' = 12; 'appdata' = 13
+    'auto' = 7; 'run' = 8; 'quar' = 9; 'trust' = 10; 'log' = 11; 'net' = 12; 'appdata' = 13; 'settings' = 14
 }
 
 function Show-CgPage {
     param([string]$Key)
     if (-not $script:CgPageByKey.ContainsKey($Key)) { return }
     $idx = $script:CgPageByKey[$Key]
-    $ui.Tabs.SelectedIndex = $idx
+    $row = -1
     foreach ($k in $script:CgNavToPage.Keys) {
-        if ($script:CgNavToPage[$k] -eq $idx) { $ui.Nav.SelectedIndex = $k; break }
+        if ($script:CgNavToPage[$k] -eq $idx) { $row = $k; break }
     }
+    if ($row -ge 0) { $ui.Nav.SelectedIndex = $row; $ui.Tabs.SelectedIndex = $idx; return }
+    # Страница без строки в списке (Параметры): список без выбора,
+    # выбранной выглядит строка внизу столбца
+    $ui.Nav.SelectedIndex = -1
+    $ui.NavSettings.Tag = 'on'
+    $ui.Tabs.SelectedIndex = $idx
+    Update-CgAbout
+    if (Get-Command Start-CgPageFade -ErrorAction SilentlyContinue) { Start-CgPageFade }
 }
+
+$ui.NavSettings.Add_Click({ Show-CgPage 'settings' })
 
 $ui.Nav.Add_SelectionChanged({
     $i = $ui.Nav.SelectedIndex
     if ($script:CgNavToPage.ContainsKey($i)) {
+        $ui.NavSettings.Tag = $null
         $ui.Tabs.SelectedIndex = $script:CgNavToPage[$i]
+        # Монитор открыт — непросмотренных тревог больше нет
+        if ($script:CgNavToPage[$i] -eq $script:CgPageByKey['mon']) {
+            $script:CgMonUnseen = 0; Update-CgNavBadges; Update-CgMonHist
+        }
         # Журнал и состояние автозащиты — свежие при каждом открытии
         if ($script:CgNavToPage[$i] -eq $script:CgPageByKey['log']) { Refresh-Log }
         # Сеть и AppData считаются при первом открытии раздела
@@ -2371,7 +2567,7 @@ $script:CgNavLabels = @()
 foreach ($it in $ui.Nav.Items) {
     if (-not ($it -is [System.Windows.Controls.ListBoxItem])) { continue }
     $c = $it.Content
-    if (-not ($c -is [System.Windows.Controls.StackPanel])) { continue }
+    if (-not ($c -is [System.Windows.Controls.Panel])) { continue }
     foreach ($ch in $c.Children) {
         if ($ch -is [System.Windows.Controls.TextBlock] -and "$($ch.Tag)" -eq 'navlabel') {
             $script:CgNavLabels += $ch
@@ -2388,6 +2584,9 @@ function Set-CgNavCollapsed {
     if ($On) { $lbl = 'Collapsed'; $mini = 'Visible' }
 
     foreach ($t in $script:CgNavLabels) { $t.Visibility = $lbl }
+    $ui.NavSettingsLabel.Visibility = $lbl
+    $ui.NavVersion.Visibility = $lbl
+    Update-CgNavBadges
     $ui.NavActions.Visibility     = $lbl
     $ui.NavActionsMini.Visibility = $mini
     $ui.NavHeadWatch.Visibility   = $lbl
@@ -2405,7 +2604,20 @@ $ui.BtnNavToggle.Add_Click({ Set-CgNavCollapsed (-not $script:CgNavCollapsed) })
 $ui.BtnScanMini.Add_Click({ Invoke-CgButton $ui.BtnScan })
 $ui.BtnScanFilesMini.Add_Click({ Invoke-CgButton $ui.BtnScanFiles })
 $ui.BtnMonMini.Add_Click({ Invoke-CgButton $ui.BtnMon })
-$ui.HeroGo.Add_Click({ Show-CgPage 'find' })
+$ui.HeroGo.Add_Click({ if ("$($ui.HeroGo.Tag)" -eq 'scan') { Invoke-CgButton $ui.BtnScan } else { Show-CgPage 'find' } })
+$ui.BtnFindEmptyScan.Add_Click({ Invoke-CgButton $ui.BtnScan })
+# Плиты защиты: три в ряд, а когда справа открыт разбор и места мало — две
+$ui.AutoPartsBox.Add_SizeChanged({
+    $c = $(if ($ui.AutoPartsBox.ActualWidth -lt 860) { 2 } else { 3 })
+    if ($ui.AutoParts.Columns -ne $c) { $ui.AutoParts.Columns = $c }
+})
+# 3.3: всё, что говорит о состоянии, ведёт туда, где его видно целиком
+$ui.ChipProtBtn.Add_Click({ Show-CgPage 'guard' })
+$ui.ChipMonBtn.Add_Click({ Show-CgPage 'mon' })
+$ui.StatusGuardBtn.Add_Click({ Show-CgPage 'guard' })
+$ui.HeroPartsBtn.Add_Click({ Show-CgPage 'guard' })
+$ui.BtnRecentAll.Add_Click({ Show-CgPage 'mon' })
+$ui.SnackClose.Add_Click({ Hide-CgSnack })
 
 # ------------------------------------------------------------
 #  Поиск по окну
@@ -2421,7 +2633,8 @@ $script:CgSearchPages = @(
     @{ Key = 'proc';  Name = 'Процессы' },   @{ Key = 'ext';   Name = 'Расширения' },
     @{ Key = 'auto';  Name = 'Автозапуск' }, @{ Key = 'run';   Name = 'Запуски' },
     @{ Key = 'quar';  Name = 'Карантин' },   @{ Key = 'trust'; Name = 'Доверенные' },
-    @{ Key = 'log';   Name = 'Журнал' }
+    @{ Key = 'log';   Name = 'Журнал' },     @{ Key = 'net';   Name = 'Сеть' },
+    @{ Key = 'appdata'; Name = 'AppData' },  @{ Key = 'settings'; Name = 'Параметры' }
 )
 
 function Get-CgGridFor {
@@ -2436,6 +2649,9 @@ function Get-CgGridFor {
         'trust' { return $ui.GridTrust }
         'mon'   { return $ui.GridMon }
         'files' { return $ui.SbGrid }
+        'guard' { return $ui.GridDb }
+        'net'   { return $ui.GridNet }
+        'appdata' { return $ui.GridApp }
     }
     return $null
 }
@@ -2706,7 +2922,7 @@ function Sync-CgToggles {
     # обновление состояния само же запустило бы установку.
     $script:CgTogglesSyncing = $true
     try {
-        $on = [bool](Test-CgAuditEnabled)
+        $on = [bool](Get-CgFsAuditState).On
         $ui.TglAudit.IsChecked = $on
         if ($on) { $ui.AuditSub.Text = (T 'Windows записывает, какая программа открывает базу cookie и паролей.') }
         else { $ui.AuditSub.Text = (T 'Выключен: не видно, кто брал cookie. Это главное, ради чего программа нужна.') }
@@ -2734,113 +2950,13 @@ function Sync-CgToggles {
     }
 }
 
-# Плиты частей автозащиты и одна фраза о состоянии сверху
-$script:CgPartShort = @{
-    guard    = 'от SYSTEM, без окна, даже когда никто не вошёл'
-    alive    = 'отметка «жив» каждые 20 секунд, с меткой версии'
-    watchdog = 'поднимет сторожа, если его убьют'
-    fsaudit  = 'Windows записывает, кто открыл базу cookie'
-    sacl     = 'базы cookie, паролей и ключ шифрования всех профилей'
-    procaudit = 'событие 4688: что запустилось и с какой командой'
-    hosts    = 'что поменяли и кто — построчно'
-    net      = 'куда соединяется тот, кто трогал cookie'
-    agents   = 'приманка, отладочный порт, теневые копии, внедрение'
-    seclog   = 'журнал безопасности не меньше 256 МБ'
-    history  = 'тревоги переживают перезапуск и обновление'
-}
-$script:CgPartTitle = @{
-    guard = 'Сторож при старте Windows'; alive = 'Сторож на текущей версии'; watchdog = 'Наблюдатель'
-    fsaudit = 'Аудит доступа к файлам'; sacl = 'Базы cookie и паролей'; procaudit = 'Журнал запуска программ'
-    hosts = 'hosts'; net = 'Сеть и теневой путь'; agents = 'Агенты-усы'; seclog = 'Журнал безопасности'; history = 'Летопись событий'
-}
+# Плиты частей автозащиты, «Починить» и ответ сторожа — в lib\Ui.Protect.ps1
 
 function New-CgText {
     param([string]$Text, [double]$Size = 13, [string]$Color = '#ECEFF4', [string]$Margin = '0')
     $t = New-Object System.Windows.Controls.TextBlock
     $t.Text = $Text; $t.FontSize = $Size; $t.Foreground = $Color; $t.TextWrapping = 'Wrap'; $t.Margin = $Margin
     return $t
-}
-
-function Update-CgAutoUi {
-    $st = @()
-    try { $st = @(Use-CgProbe 'protect') } catch { }
-    $auto = [bool](Get-CgSettings).AutoProtect
-    $ui.AutoParts.Children.Clear()
-    $bad = 0; $unknown = 0; $ok = 0
-    $agentsNote = ''
-    try {
-        $ar = Get-CgAgentsReport
-        if ($ar.At) { $agentsNote = ('{0} из {1} на связи' -f @($ar.Agents | Where-Object { -not $_.Silent }).Count, @($ar.Agents).Count) }
-    } catch { }
-    foreach ($p in $st) {
-        $broken = ($auto -and $p.On -eq $false)
-        if ($p.On -eq $true) { $ok++ } elseif ($p.On -eq $false) { if ($auto) { $bad++ } } else { $unknown++ }
-
-        $tile = New-Object System.Windows.Controls.Border
-        $tile.Style = $win.FindResource('PartTile')
-        if ($broken) { $tile.Background = '#130E0F' }
-        $sp = New-Object System.Windows.Controls.StackPanel
-
-        $head = New-Object System.Windows.Controls.StackPanel
-        $head.Orientation = 'Horizontal'
-        $dot = New-Object System.Windows.Shapes.Ellipse
-        $dot.Width = 8; $dot.Height = 8; $dot.Margin = '0,0,12,0'; $dot.VerticalAlignment = 'Center'
-        $dot.Fill = $(if ($p.On -eq $true) { if ($auto) { '#4ADE80' } else { '#2C5A3B' } } elseif ($broken) { '#FF5E5E' } else { '#3A404A' })
-        $title = $script:CgPartTitle[$p.Key]; if (-not $title) { $title = $p.Name }
-        $null = $head.Children.Add($dot)
-        $null = $head.Children.Add((New-CgText (T $title) 14.5 '#ECEFF4'))
-        $null = $sp.Children.Add($head)
-
-        $line = $script:CgPartShort[$p.Key]; if (-not $line) { $line = $p.Why }
-        if ($p.Key -eq 'agents' -and $agentsNote) { $line = (T $agentsNote) + ' · ' + (T $line) }
-        $lt = New-CgText (T $line) 12.5 '#A3ACB9' '20,6,0,0'
-        $lt.ToolTip = (T $p.Why)
-        $null = $sp.Children.Add($lt)
-
-        if ($broken) {
-            $null = $sp.Children.Add((New-CgText (Get-CgPartFixText $p.Key) 12.5 '#FFB340' '20,10,0,0'))
-        } elseif ($p.On -eq $null) {
-            $null = $sp.Children.Add((New-CgText (T 'состояние видно только администратору') 12 '#7C8694' '20,8,0,0'))
-        }
-        $tile.Child = $sp
-        $null = $ui.AutoParts.Children.Add($tile)
-    }
-
-    $total = @($st).Count
-    $ui.AutoCount.Text = ((T 'ЧТО РАБОТАЕТ · {0} ИЗ {1}') -f $ok, $total)
-    if (-not $auto) {
-        $ui.ProtHead.Text = (T 'Защита выключена')
-        $ui.ProtHead.Foreground = '#A3ACB9'
-        $ui.AutoSub.Text = (T 'Включите автозащиту — всё наблюдение заработает разом, будет стартовать вместе с Windows и само включаться обратно.')
-    } elseif ($bad) {
-        $ui.ProtHead.Text = $(if ($bad -eq 1) { (T '1 часть не работает') } else { ((T '{0} части не работают') -f $bad) })
-        $ui.ProtHead.Foreground = '#FFB340'
-        $ui.AutoSub.Text = (T 'Причина — на плите. «Починить всё» один раз попросит права администратора и включит то, что выключено.')
-    } else {
-        $ui.ProtHead.Text = (T 'Защищено')
-        $ui.ProtHead.Foreground = '#ECEFF4'
-        $ui.AutoSub.Text = (T 'Автозащита включена. Сторож проверяет каждую часть раз в минуту и сам включает обратно то, что выключили.')
-    }
-    $g = Get-CgGuardInfo
-    $ui.AutoPartsHint.Text = $(if ($g.Alive) { (T 'сторож отметился {0} с назад') -f [int]$g.Age } else { (T 'сторож не отвечает') })
-    if ($unknown -and -not $app.IsAdmin) { $ui.AutoPartsHint.Text += ' · ' + (T 'без прав администратора видно не всё') }
-    $ui.BtnAutoFix.Visibility = $(if ($auto -and $bad) { 'Visible' } else { 'Collapsed' })
-    $ui.AutoNeutrState.Text = $(if ($ui.ChkAutoNeutr.IsChecked) { (T 'включён · изымает без вопроса') } else { (T 'выключен · всегда спросит') })
-}
-
-function Get-CgPartFixText {
-    param([string]$Key)
-    switch ($Key) {
-        'guard'    { return (T 'Задачи сторожа нет. «Починить» поставит её.') }
-        'alive'    {
-            $g = Get-CgGuardInfo
-            if ($g.Alive) { return (T 'Работает старая версия. «Починить» перезапустит сторожа.') }
-            return (T 'Сторож не отвечает. «Починить» запустит его заново.')
-        }
-        'watchdog' { return (T 'Задачи наблюдателя нет. «Починить» создаст её.') }
-        'net'      { return (T 'Работает внутри сторожа — оживёт вместе с ним.') }
-        default    { return (T 'Выключено. «Починить» включит; дальше за этим следит сторож.') }
-    }
 }
 
 # Меню «⋯» у строки настройки. Действие хранится в DataContext
@@ -2901,7 +3017,19 @@ Add-CgMoreMenu $ui.BtnUpdMore @(
 # Авто-карантин помнится и доходит до сторожа сразу
 $ui.ChkAutoNeutr.Add_Click({
     $on = [bool]$ui.ChkAutoNeutr.IsChecked
-    $null = Set-CgSetting 'AutoNeutralize' $on
+    # Авто-карантин читает сторож из общих настроек, а писать туда без
+    # прав администратора нельзя. Прежде переключатель молча вставал в
+    # новое положение, а сторож продолжал по-старому.
+    if (-not (Set-CgSetting 'AutoNeutralize' $on)) {
+        $ui.ChkAutoNeutr.IsChecked = (-not $on)
+        if (-not (Confirm-CgDialog -Title 'Нужны права администратора' `
+                    -Text 'Авто-карантин читает сторож, и записать выбор для него можно только с правами администратора. Windows покажет окно UAC.' `
+                    -Kind 'question' -Yes 'Записать')) { return }
+        $ok = Invoke-AuditScript 'Set-Option.ps1' 'Авто-карантин' @('-Name', 'AutoNeutralize', '-Value', $(if ($on) { 'on' } else { 'off' }))
+        if (-not $ok) { return }
+        $ui.ChkAutoNeutr.IsChecked = $on
+        Show-CgSnack $(if ($on) { 'Авто-карантин включён' } else { 'Авто-карантин выключен' }) 'Сторож перезапущен с новым выбором.' 'ok'
+    }
     if ($app.IsAdmin -and (Test-CgGuardAlive)) { $null = Restart-CgGuard }
     $ui.AutoNeutrState.Text = $(if ($on) { (T 'включён · изымает без вопроса') } else { (T 'выключен · всегда спросит') })
     Write-CgLog 'INFO' ("Авто-карантин: " + $(if ($on) { 'включён' } else { 'выключен' }))
@@ -2912,7 +3040,7 @@ $ui.CmbScale.Add_SelectionChanged({
     $it = $ui.CmbScale.SelectedItem
     if (-not $it -or $script:CgScaleInit) { return }
     $v = [double]::Parse("$($it.Tag)", [Globalization.CultureInfo]::InvariantCulture)
-    $null = Set-CgSetting 'UiScale' $v
+    $null = Set-CgPref 'UiScale' $v
     $ui.ScaleState.Text = $(if ($v -eq $script:CgUiScale) { (T 'сейчас') } else { (T 'после перезапуска окна') })
     if ($v -ne $script:CgUiScale) { $ui.BtnLangRestart.Visibility = 'Visible'; $ui.BtnLangRestart.Content = (T 'Перезапустить') }
 })
@@ -2923,18 +3051,15 @@ foreach ($it in $ui.CmbScale.Items) {
 $script:CgScaleInit = $false
 $ui.ScaleState.Text = (T 'сейчас')
 
-$ui.BtnAutoFix.Add_Click({
-    Set-Busy $true 'Чиню автозащиту...'
-    $fixExtra = @()
-    if ((Get-CgSettings).AutoNeutralize) { $fixExtra = @('-AutoNeutralize') }
-    $null = Invoke-AuditScript 'Install-Protect.ps1' 'Починка автозащиты' $fixExtra
-    Set-Busy $false
-    Sync-CgToggles
-    Update-GuardStats
-    # сторожу нужно несколько секунд, чтобы отметиться на новой версии
-    Start-Sleep -Milliseconds 2500
-    Update-CgAutoUi
+# «Починить»: сначала просьба сторожу (без окна UAC), потом — права
+$ui.BtnAutoFix.Add_Click({ Invoke-CgProtFix })
+$ui.BtnProtRecheck.Add_Click({
+    if (-not $app.IsAdmin -and (Request-CgGuardCheck -Manual)) { return }
+    $script:CgProbeAt['protect'] = $null
+    Set-Status 'Проверяю защиту...'
+    Start-CgProbe
 })
+$ui.BtnDiag2.Add_Click({ Invoke-CgButton $ui.BtnDiag })
 
 # Плиты автозащиты видны всегда: прятать состояние защиты за кнопкой незачем.
 
@@ -3077,6 +3202,8 @@ function Invoke-CgLateInit {
     }
     $ui.CmbDns.SelectedIndex = 0
     Refresh-Log
+    Update-CgAbout
+    Update-CgGuardPulse
     # Сторож на старой версии (обновление ставило прежнее окно, которое
     # не умело его перезапускать) — перезапускаем сразу, права есть
     # Первый запуск после переезда сценариев в scripts\: задачи
@@ -3095,9 +3222,15 @@ function Invoke-CgLateInit {
             $null = $app.MonItems.Add($e)
         }
     } catch { }
+    Update-CgRecent
+    Update-CgMonHist -Force
+    Update-CgNavBadges
+    Update-CgFindEmpty
     # Монитор помнит, включали ли его: включать каждый раз руками не нужно
-    if ((Get-CgSettings).MonitorOn) { Start-Monitor } else { Set-CgMonChip }
-    if (-not $app.IsAdmin) {
+    if (Get-CgPref 'MonitorOn' $true) { Start-Monitor } else { Set-CgMonChip }
+    if (-not $app.IsAdmin -and (Test-CgGuardCurrent)) {
+        Set-Status 'Окно без прав администратора: состояние защиты — по ответу сторожа, «Починить» попросит его же.'
+    } elseif (-not $app.IsAdmin) {
         Set-Status 'Запущено без прав администратора. Включение аудита запросит повышение прав отдельно.'
     } else {
         Set-Status 'Готов. Начните с «Проверить систему» или включите аудит в разделе «Защита».'

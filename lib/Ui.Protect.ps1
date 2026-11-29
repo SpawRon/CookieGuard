@@ -1,0 +1,406 @@
+﻿# ============================================================
+#  CookieGuard - Ui.Protect.ps1
+#  Страница «Защита», плашка защиты в заголовке и «Починить».
+#
+#  До 3.3 окно отвечало на вопрос «защищён ли я» только тем, что
+#  видело само. Без прав администратора это меньше половины: правила
+#  аудита на базах cookie, политика аудита, журнал безопасности и
+#  задачи SYSTEM закрыты. Плитки висели под вопросом, задачи читались
+#  как «нет», «Починить» просило права, чтобы включить уже включённое.
+#
+#  Теперь у каждой части есть источник ответа (lib\Protect.ps1,
+#  Get-CgProtectStatus): окно, сторож или никто. Страница говорит,
+#  чей это ответ и сколько ему секунд, а «Починить» сначала просит
+#  сторожа — он работает от SYSTEM и чинит без окна UAC.
+#
+#  Функции этого файла живут в области окна (CookieGuard.ps1 его
+#  подключает) и пользуются её $ui, $win, $app.
+# ============================================================
+
+$script:CgPartShort = @{
+    guard     = 'от SYSTEM, без окна, даже когда никто не вошёл'
+    alive     = 'отметка «жив» каждые 20 секунд, с меткой версии'
+    watchdog  = 'поднимет сторожа, если его убьют'
+    fsaudit   = 'Windows записывает, кто открыл базу cookie'
+    sacl      = 'базы cookie, паролей и ключ шифрования всех профилей'
+    procaudit = 'событие 4688: что запустилось и с какой командой'
+    hosts     = 'что поменяли и кто — построчно'
+    net       = 'куда соединяется тот, кто трогал cookie'
+    agents    = 'приманка, отладочный порт, теневые копии, внедрение'
+    seclog    = 'журнал безопасности не меньше 256 МБ'
+    history   = 'тревоги переживают перезапуск и обновление'
+}
+$script:CgPartTitle = @{
+    guard = 'Сторож при старте Windows'; alive = 'Сторож на текущей версии'; watchdog = 'Наблюдатель'
+    fsaudit = 'Аудит доступа к файлам'; sacl = 'Базы cookie и паролей'; procaudit = 'Журнал запуска программ'
+    hosts = 'hosts'; net = 'Сеть и теневой путь'; agents = 'Агенты-усы'; seclog = 'Журнал безопасности'; history = 'Летопись событий'
+}
+
+# Смысловые цвета — те же строки, что в теме (ui\Theme.xaml)
+$script:CgColor = @{
+    Ok = '#4ADE80'; Warn = '#FFB340'; Crit = '#FF5E5E'; Note = '#7CC4FF'; Muted = '#7C8694'
+    Text = '#ECEFF4'; Dim = '#A3ACB9'; Accent = '#3B9EFF'; Line = '#1A1D22'; Strong = '#262A31'
+}
+
+function New-CgBrush {
+    param([string]$Hex)
+    $b = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString($Hex))
+    $b.Freeze()
+    return $b
+}
+
+# Сводка частей защиты: одно состояние на всё окно.
+#   ok     — всё работает;
+#   broken — что-то выключено (а автозащита включена);
+#   silent — сторож не отвечает;
+#   blind  — сломанного не видно, но и проверить всё нечем;
+#   off    — автозащита выключена.
+function Get-CgProtView {
+    $st = @()
+    try { $st = @(Get-CgProbeCached 'protect') } catch { }
+    $auto = $false
+    try { $auto = [bool](Get-CgSettings).AutoProtect } catch { }
+    $g = Get-CgGuardInfo
+    $bad = @($st | Where-Object { $_.On -eq $false })
+    $unknown = @($st | Where-Object { $null -eq $_.On })
+    $fromGuard = @($st | Where-Object { "$($_.Source)" -eq 'guard' })
+    $age = $null
+    if ($fromGuard.Count) { $age = ($fromGuard | Measure-Object -Property Age -Maximum).Maximum }
+    $state = 'ok'
+    if (-not $auto) { $state = 'off' }
+    elseif (-not $g.Alive) { $state = 'silent' }
+    elseif ($bad.Count) { $state = 'broken' }
+    elseif ($unknown.Count) { $state = 'blind' }
+    $color = @{ ok = $script:CgColor.Ok; broken = $script:CgColor.Warn; silent = $script:CgColor.Crit; blind = $script:CgColor.Note; off = $script:CgColor.Muted }[$state]
+    return [PSCustomObject]@{
+        State = $state; Color = $color; Auto = $auto; Parts = $st; Guard = $g
+        Ok = @($st | Where-Object { $_.On -eq $true }).Count; Total = $st.Count
+        Bad = $bad; Unknown = $unknown; FromGuard = $fromGuard.Count; Age = $age
+    }
+}
+
+# Плашка в заголовке окна и точка в строке состояния
+function Update-CgProtChip {
+    param($View = $null)
+    if (-not $View) { $View = Get-CgProtView }
+    $txt = switch ($View.State) {
+        'ok'     { (T 'защита: работает') }
+        'broken' { (T 'защита: {0} {1}') -f $View.Bad.Count, (Get-CgPlural $View.Bad.Count 'часть не работает' 'части не работают' 'частей не работают') }
+        'silent' { (T 'сторож молчит') }
+        'blind'  { (T 'защита: видно не всё') }
+        default  { (T 'защита выключена') }
+    }
+    $ui.ChipAudit.Text = $txt
+    $ui.ChipAudit.Foreground = $(if ($View.State -eq 'ok') { $script:CgColor.Dim } else { $View.Color })
+    $ui.ChipProtDot.Fill = (New-CgBrush $View.Color)
+    $ui.ChipProtBtn.ToolTip = (T 'Состояние защиты целиком. Щелчок — страница «Защита».')
+}
+
+# Части автозащиты: плиты, заголовок, чей ответ
+function Update-CgAutoUi {
+    $v = Get-CgProtView
+    $auto = $v.Auto
+    $ui.AutoParts.Children.Clear()
+    $i = 0
+    foreach ($p in $v.Parts) {
+        $broken = ($auto -and $p.On -eq $false)
+        $tile = New-Object System.Windows.Controls.Border
+        $tile.Style = $win.FindResource('PartTile')
+        if ($broken) { $tile.Background = (New-CgBrush '#140E0F') }
+
+        $grid = New-Object System.Windows.Controls.Grid
+        foreach ($h in @('Auto', '*')) {
+            $rd = New-Object System.Windows.Controls.RowDefinition
+            $rd.Height = $(if ($h -eq '*') { New-Object System.Windows.GridLength(1, 'Star') } else { [System.Windows.GridLength]::Auto })
+            $null = $grid.RowDefinitions.Add($rd)
+        }
+
+        # голова: квадрат состояния со знаком и название
+        $head = New-Object System.Windows.Controls.DockPanel
+        $sq = New-Object System.Windows.Controls.Border
+        $sq.Width = 20; $sq.Height = 20; $sq.Margin = '0,0,12,0'; $sq.VerticalAlignment = 'Center'; $sq.BorderThickness = 1
+        $gl = New-Object System.Windows.Controls.TextBlock
+        $gl.FontFamily = 'Segoe Fluent Icons, Segoe MDL2 Assets'; $gl.FontSize = 10
+        $gl.HorizontalAlignment = 'Center'; $gl.VerticalAlignment = 'Center'
+        if ($p.On -eq $true) {
+            $c = $(if ($auto) { $script:CgColor.Ok } else { '#2C5A3B' })
+            $sq.BorderBrush = (New-CgBrush $c); $sq.Background = (New-CgBrush '#0E1A12'); $gl.Text = [string][char]0xE73E; $gl.Foreground = (New-CgBrush $c)
+        } elseif ($p.On -eq $false) {
+            $c = $(if ($auto) { $script:CgColor.Crit } else { $script:CgColor.Muted })
+            $sq.BorderBrush = (New-CgBrush $c); $sq.Background = (New-CgBrush $(if ($auto) { '#2A1215' } else { '#121418' })); $gl.Text = [string][char]0xE711; $gl.Foreground = (New-CgBrush $c)
+        } else {
+            $sq.BorderBrush = (New-CgBrush $script:CgColor.Strong); $sq.Background = (New-CgBrush '#0C0D10'); $gl.Text = '?'
+            $gl.FontFamily = $win.FindResource('FontMono'); $gl.FontSize = 11; $gl.Foreground = (New-CgBrush $script:CgColor.Muted)
+        }
+        $sq.Child = $gl
+        [System.Windows.Controls.DockPanel]::SetDock($sq, 'Left')
+        $null = $head.Children.Add($sq)
+        # чей ответ — в углу плиты, моноширинной меткой
+        $src = New-Object System.Windows.Controls.TextBlock
+        $src.FontFamily = $win.FindResource('FontMono'); $src.FontSize = 10
+        $src.Margin = '10,4,0,0'; $src.VerticalAlignment = 'Top'
+        [System.Windows.Controls.DockPanel]::SetDock($src, 'Right')
+        switch ("$($p.Source)") {
+            'guard' { $src.Text = (T 'СТОРОЖ'); $src.Foreground = (New-CgBrush $script:CgColor.Note); $src.ToolTip = ((T 'Ответ сторожа: он проверяет от имени SYSTEM. Ответу {0} с.') -f [int]$p.Age) }
+            'local' { $src.Text = (T 'ОКНО');   $src.Foreground = (New-CgBrush $script:CgColor.Muted); $src.ToolTip = (T 'Проверено самим окном') }
+            default { $src.Text = '' }
+        }
+        $null = $head.Children.Add($src)
+        $title = $script:CgPartTitle[$p.Key]; if (-not $title) { $title = $p.Name }
+        $tt = New-CgText (T $title) 14.5 $script:CgColor.Text
+        $tt.VerticalAlignment = 'Center'
+        # плиты не меньше трёх в ряд — заголовок переносится, а не режется
+        $null = $head.Children.Add($tt)
+        $null = $grid.Children.Add($head)
+
+        $body = New-Object System.Windows.Controls.StackPanel
+        $body.Margin = '32,6,0,0'
+        [System.Windows.Controls.Grid]::SetRow($body, 1)
+        $line = $script:CgPartShort[$p.Key]; if (-not $line) { $line = $p.Why }
+        $lt = New-CgText (T $line) 12.5 $script:CgColor.Dim
+        $lt.ToolTip = (T $p.Why)
+        $null = $body.Children.Add($lt)
+
+        if ($broken) {
+            $null = $body.Children.Add((New-CgText (Get-CgPartFixText $p.Key) 12.5 $script:CgColor.Warn '0,9,0,0'))
+        } elseif ($null -eq $p.On) {
+            $why = $(if ($v.Guard.Alive) { 'окну без прав не видно, а сторож этого не сообщил' } else { 'окну без прав не видно, а сторож не отвечает' })
+            $null = $body.Children.Add((New-CgText (T $why) 12 $script:CgColor.Muted '0,9,0,0'))
+        }
+
+        # низ плиты: сколько (файлов, мегабайт, агентов на связи)
+        if ($p.Note) {
+            $nt = New-Object System.Windows.Controls.TextBlock
+            $nt.FontFamily = $win.FindResource('FontMono'); $nt.FontSize = 11; $nt.Margin = '0,12,0,0'
+            $nt.Foreground = (New-CgBrush $script:CgColor.Dim); $nt.TextTrimming = 'CharacterEllipsis'
+            $nt.Text = (T "$($p.Note)")
+            $null = $body.Children.Add($nt)
+        }
+        $null = $grid.Children.Add($body)
+
+        $tile.Child = $grid
+        # Плиты проявляются по очереди: видно, что состояние только что
+        # пересчитано, а не висит с прошлого раза.
+        $tile.Opacity = 0
+        $tr = New-Object System.Windows.Media.TranslateTransform(0, 8)
+        $tile.RenderTransform = $tr
+        $a1 = New-CgAnim 1 260; $a1.BeginTime = [TimeSpan]::FromMilliseconds(24 * $i)
+        $a2 = New-CgAnim 0 320; $a2.BeginTime = [TimeSpan]::FromMilliseconds(24 * $i)
+        $tile.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $a1)
+        $tr.BeginAnimation([System.Windows.Media.TranslateTransform]::YProperty, $a2)
+        $null = $ui.AutoParts.Children.Add($tile)
+        $i++
+    }
+
+    $ui.AutoCount.Text = ((T 'ЧТО РАБОТАЕТ · {0} ИЗ {1}') -f $v.Ok, $v.Total)
+    switch ($v.State) {
+        'off' {
+            $ui.ProtHead.Text = (T 'Защита выключена'); $ui.ProtHead.Foreground = $script:CgColor.Dim
+            $ui.AutoSub.Text = (T 'Включите автозащиту — всё наблюдение заработает разом, будет стартовать вместе с Windows и само включаться обратно.')
+        }
+        'silent' {
+            $ui.ProtHead.Text = (T 'Сторож молчит'); $ui.ProtHead.Foreground = $script:CgColor.Crit
+            $ui.AutoSub.Text = (T 'Автозащита включена, но сторож не отмечался больше полутора минут. Пока он молчит, никто не следит за базами и не возвращает выключенное. «Починить» поднимет его заново.')
+        }
+        'broken' {
+            $n = $v.Bad.Count
+            $ui.ProtHead.Text = $(if ($n -eq 1) { (T '1 часть не работает') } else { ((T '{0} части не работают') -f $n) })
+            $ui.ProtHead.Foreground = $script:CgColor.Warn
+            $ui.AutoSub.Text = $(if (-not $app.IsAdmin -and (Test-CgHealSignal)) { (T 'Причина — на плите. «Починить» попросит сторожа: он работает от SYSTEM и вернёт выключенное без окна UAC.') } else { (T 'Причина — на плите. «Починить» один раз попросит права администратора и включит то, что выключено.') })
+        }
+        'blind' {
+            $ui.ProtHead.Text = (T 'Сломанного не видно'); $ui.ProtHead.Foreground = $script:CgColor.Text
+            $ui.AutoSub.Text = (T 'Что видно — работает. Остальное окно без прав администратора само проверить не может, а сторож об этом не сообщил. Запустите окно с правами администратора, чтобы увидеть всё.')
+        }
+        default {
+            $ui.ProtHead.Text = (T 'Защищено'); $ui.ProtHead.Foreground = $script:CgColor.Text
+            $ui.AutoSub.Text = (T 'Автозащита включена. Сторож проверяет каждую часть раз в минуту и сам включает обратно то, что выключили.')
+        }
+    }
+
+    # чей это ответ
+    if ($v.FromGuard) {
+        $ui.ProtSource.Text = ((T 'ответ сторожа (SYSTEM) — для {0} из {1} частей · {2} с назад') -f $v.FromGuard, $v.Total, [int]$v.Age)
+        $ui.ProtSourceDot.Fill = (New-CgBrush $script:CgColor.Note)
+    } elseif ($app.IsAdmin) {
+        $ui.ProtSource.Text = (T 'проверено окном с правами администратора')
+        $ui.ProtSourceDot.Fill = (New-CgBrush $script:CgColor.Ok)
+    } elseif ($v.Unknown.Count) {
+        $ui.ProtSource.Text = (T 'окно без прав администратора видит не всё, а сторож не ответил')
+        $ui.ProtSourceDot.Fill = (New-CgBrush $script:CgColor.Warn)
+    } else {
+        $ui.ProtSource.Text = (T 'проверено окном')
+        $ui.ProtSourceDot.Fill = (New-CgBrush $script:CgColor.Muted)
+    }
+
+    $g = $v.Guard
+    $ui.AutoPartsHint.Text = $(if ($g.Alive) { (T 'сторож отметился {0} с назад') -f [int]$g.Age } else { (T 'сторож не отвечает') })
+    $ui.BtnAutoFix.Visibility = $(if ($auto -and ($v.Bad.Count -or $v.State -eq 'silent')) { 'Visible' } else { 'Collapsed' })
+    $ui.BtnAutoFix.ToolTip = $(if (-not $app.IsAdmin -and (Test-CgHealSignal)) { (T 'Попросить сторожа проверить и вернуть выключенное. Окна UAC не будет.') } else { (T 'Включить выключенное с правами администратора.') })
+    $ui.AutoNeutrState.Text = $(if ($ui.ChkAutoNeutr.IsChecked) { (T 'включён · изымает без вопроса') } else { (T 'выключен · всегда спросит') })
+
+    Update-CgProtChip $v
+    Update-CgDbView
+    Update-CgHealView
+    if (Get-Command Update-CgNavBadges -ErrorAction SilentlyContinue) { Update-CgNavBadges }
+    if (Get-Command Update-CgHeroEmblem -ErrorAction SilentlyContinue) { Update-CgHeroEmblem $v }
+}
+
+function Get-CgPartFixText {
+    param([string]$Key)
+    switch ($Key) {
+        'guard'    { return (T 'Задачи сторожа нет. «Починить» поставит её.') }
+        'alive'    {
+            $g = Get-CgGuardInfo
+            if ($g.Alive) { return (T 'Работает старая версия. «Починить» перезапустит сторожа.') }
+            return (T 'Сторож не отвечает. «Починить» запустит его заново.')
+        }
+        'watchdog' { return (T 'Задачи наблюдателя нет. «Починить» создаст её.') }
+        'net'      { return (T 'Работает внутри сторожа — оживёт вместе с ним.') }
+        'agents'   { return (T 'Агенты живут в стороже — оживут вместе с ним.') }
+        default    { return (T 'Выключено. «Починить» включит; дальше за этим следит сторож.') }
+    }
+}
+
+# Базы поштучно
+function Update-CgDbView {
+    $v = $null
+    try { $v = Get-CgProbeCached 'dbview' } catch { }
+    if (-not $v) { $ui.GridDb.ItemsSource = $null; $ui.DbStats.Text = ''; $ui.DbSource.Text = ''; return }
+    $rows = @($v.Rows)
+    $ui.GridDb.ItemsSource = $rows
+    $on = @($rows | Where-Object { $_.Audited -eq $true }).Count
+    $off = @($rows | Where-Object { $_.Audited -eq $false }).Count
+    $brs = @($rows | ForEach-Object { $_.Browser } | Sort-Object -Unique)
+    $ui.DbStats.Text = ((T 'файлов: {0} · браузеров: {1} · под аудитом: {2}') -f $rows.Count, $brs.Count, $on)
+    if ($off) { $ui.DbStats.Text += ' · ' + ((T 'без аудита: {0}') -f $off) }
+    $ui.DbSource.Text = switch ("$($v.Source)") {
+        'guard' { (T 'по ответу сторожа · {0} с') -f [int]$v.Age }
+        'local' { (T 'проверено окном') }
+        default { (T 'состояние не видно: нет прав и нет ответа сторожа') }
+    }
+}
+
+# Что сторож возвращал
+function Update-CgHealView {
+    $ui.HealList.Children.Clear()
+    $r = $null
+    try { $r = Read-CgProtectReport -AnyAge } catch { }
+    $items = @()
+    if ($r) { $items = @($r.Healed | Select-Object -First 8) }
+    $ui.HealEmpty.Visibility = $(if ($items.Count) { 'Collapsed' } else { 'Visible' })
+    if (-not $r) { $ui.HealEmpty.Text = (T 'Сторож ещё не присылал отчёта: он пишет его раз в минуту, начиная с версии 3.3.') }
+    else { $ui.HealEmpty.Text = (T 'С запуска сторожа ничего не пришлось возвращать.') }
+    $first = $true
+    foreach ($h in $items) {
+        $row = New-Object System.Windows.Controls.Border
+        $row.BorderBrush = (New-CgBrush $script:CgColor.Line)
+        $row.BorderThickness = $(if ($first) { '0' } else { '0,1,0,0' })
+        $row.Padding = '18,10'
+        $first = $false
+        $dp = New-Object System.Windows.Controls.DockPanel
+        $t = ''
+        try { $t = ([datetime]::Parse("$($h.At)", [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind)).ToLocalTime().ToString('dd.MM HH:mm') } catch { }
+        $tm = New-CgText $t 11.5 $script:CgColor.Muted '0,0,16,0'
+        $tm.FontFamily = $win.FindResource('FontMono'); $tm.Width = 92; $tm.TextWrapping = 'NoWrap'
+        [System.Windows.Controls.DockPanel]::SetDock($tm, 'Left')
+        $null = $dp.Children.Add($tm)
+        $mark = New-Object System.Windows.Shapes.Rectangle
+        $mark.Width = 6; $mark.Height = 6; $mark.Margin = '0,0,10,0'; $mark.VerticalAlignment = 'Center'
+        $mark.Fill = (New-CgBrush $(if ($h.Alarm) { $script:CgColor.Crit } elseif ($h.Ok) { $script:CgColor.Ok } else { $script:CgColor.Warn }))
+        [System.Windows.Controls.DockPanel]::SetDock($mark, 'Left')
+        $null = $dp.Children.Add($mark)
+        $what = "$($h.Name)"
+        $lead = $(if ($h.Alarm) { (T 'было выключено, возвращено') } elseif ($h.Ok) { (T 'возвращено') } else { (T 'вернуть не удалось') })
+        $txt = New-CgText ("{0} — {1}" -f (T $what), $lead) 12.5 $script:CgColor.Text
+        if ($h.Note) { $txt.ToolTip = (T "$($h.Note)") }
+        $null = $dp.Children.Add($txt)
+        $row.Child = $dp
+        $null = $ui.HealList.Children.Add($row)
+    }
+    if ($r -and $r.KeyReaudits) {
+        $ui.KeyStat.Text = ((T 'ключ шифрования Local State возвращён под аудит сразу после пересохранения: {0} раз с запуска сторожа') -f $r.KeyReaudits)
+    } else { $ui.KeyStat.Text = '' }
+}
+
+# ------------------------------------------------------------
+#  «Починить» и «Проверить сейчас»
+#
+#  Без прав администратора: просьба сторожу (событие HealNow), затем
+#  ждём его свежего отчёта — таймер окна смотрит раз в полсекунды.
+#  Сторожа нет, он старой версии или вернуть не смог — прежний путь
+#  через окно UAC, и только с согласия.
+# ------------------------------------------------------------
+$script:CgHealWait = $null
+
+function Request-CgGuardCheck {
+    param([switch]$Manual)
+    if (-not (Test-CgGuardCurrent)) { return $false }
+    if (-not (Send-CgHealRequest)) { return $false }
+    $script:CgHealWait = [PSCustomObject]@{ Since = (Get-Date); Until = (Get-Date).AddSeconds(25); Manual = [bool]$Manual }
+    $ui.BtnAutoFix.IsEnabled = $false
+    $ui.BtnProtRecheck.IsEnabled = $false
+    Set-Busy $true $(if ($Manual) { 'Сторож проверяет защиту...' } else { 'Сторож проверяет и чинит — без окна UAC...' })
+    return $true
+}
+
+function Invoke-CgElevatedFix {
+    Set-Busy $true 'Чиню автозащиту...'
+    $fixExtra = @()
+    if ((Get-CgSettings).AutoNeutralize) { $fixExtra = @('-AutoNeutralize') }
+    $ok = Invoke-AuditScript 'Install-Protect.ps1' 'Починка автозащиты' $fixExtra
+    Set-Busy $false
+    Sync-CgToggles
+    Update-GuardStats
+    if ($ok) { Show-CgSnack 'Автозащита починена' 'Сторожу нужно несколько секунд, чтобы отметиться на новой версии.' 'ok' }
+    $script:CgProbeAt['protect'] = $null
+    Start-CgProbe
+}
+
+function Invoke-CgProtFix {
+    if (-not $app.IsAdmin -and (Request-CgGuardCheck)) { return }
+    Invoke-CgElevatedFix
+}
+
+# Вызывается таймером окна: дождались ли ответа сторожа
+function Watch-CgHealWait {
+    $w = $script:CgHealWait
+    if (-not $w) { return }
+    $r = Read-CgProtectReport
+    $done = ($r -and $r.At -ge $w.Since.AddSeconds(-1))
+    if (-not $done -and (Get-Date) -lt $w.Until) { return }
+    $script:CgHealWait = $null
+    Set-Busy $false
+    $ui.BtnAutoFix.IsEnabled = $true
+    $ui.BtnProtRecheck.IsEnabled = $true
+    Start-CgProbe
+
+    if (-not $done) {
+        Show-CgSnack (T 'Сторож не ответил') (T 'За 25 секунд отчёта не пришло. Он мог быть занят — попробуйте ещё раз или почините с правами администратора.') 'warn'
+        if (-not $w.Manual) {
+            if (Confirm-CgDialog -Title 'Сторож не ответил' -Text 'Починить с правами администратора? Windows покажет окно UAC.' -Kind 'question' -Yes 'Починить') { Invoke-CgElevatedFix }
+        }
+        return
+    }
+
+    $healed = @($r.Healed | Where-Object {
+        $t = [datetime]::MinValue
+        try { $t = [datetime]::Parse("$($_.At)", [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind).ToLocalTime() } catch { }
+        $_.Ok -and $t -ge $w.Since.AddSeconds(-2)
+    })
+    $still = @($r.Parts.Keys | Where-Object { $r.Parts[$_].On -eq $false })
+    if (-not $still.Count) {
+        if ($healed.Count) {
+            Show-CgSnack ((T 'Сторож вернул: {0}') -f $healed.Count) ((@($healed | ForEach-Object { T "$($_.Name)" }) | Select-Object -First 3) -join ' · ') 'ok'
+        } else {
+            Show-CgSnack (T 'Всё на месте') (T 'Сторож проверил каждую часть от имени SYSTEM — чинить нечего.') 'ok'
+        }
+        return
+    }
+    $names = @($still | ForEach-Object { $t = $script:CgPartTitle[$_]; if ($t) { T $t } else { $_ } })
+    Show-CgSnack ((T 'Не работает частей: {0}') -f $still.Count) (($names | Select-Object -First 3) -join ' · ') 'warn'
+    if (-not $w.Manual) {
+        $txt = (T 'Сторож вернуть не смог: {0}. Попробовать с правами администратора? Windows покажет окно UAC.') -f ($names -join ', ')
+        if (Confirm-CgDialog -Title 'Нужны права администратора' -Text $txt -Kind 'question' -Yes 'Починить') { Invoke-CgElevatedFix }
+    }
+}
