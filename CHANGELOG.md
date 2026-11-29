@@ -60,6 +60,9 @@ asked for elevation to switch on what was already on.
 - **Auto-quarantine** could not be saved without rights and the toggle silently lied. Now it
   explains and saves through `scripts\Set-Option.ps1` (UAC, whitelisted names only).
 - The window reads the tail of the event chronicle instead of 13 MB on every start.
+- **Update refuses a git working copy.** "Update" in a folder with `.git` would overwrite the
+  working tree with `main` and delete new modules; it now says to use git instead.
+- "Inspect" no longer floods the console with `Test-Path` errors on registry values with quotes.
 - Version in the window; `tests\` (rules, protection truth, dictionary, replay) is not copied
   into installations.
 
