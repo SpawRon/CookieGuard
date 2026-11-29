@@ -254,40 +254,8 @@ function Test-CgDebugQuiet {
 # Корень профиля браузера (папка с Local State) для файла внутри него:
 # ...\User Data\Default\Login Data → ...\User Data. Не дальше двух
 # ступеней вверх: Default\ и Default\Network\.
-function Get-CgProfileRoot {
-    param([string]$File)
-    $d = Split-Path -Parent $File
-    for ($i = 0; $i -lt 3 -and $d; $i++) {
-        if (Test-Path -LiteralPath (Join-Path $d 'Local State') -PathType Leaf) { return $d }
-        $d = Split-Path -Parent $d
-    }
-    return ''
-}
-
-# Признаки того, что профиль скопирован, а не создан браузером.
-# Содержимое не читаем — только время и размер:
-#  - время записи раньше времени создания: копия уносит время записи
-#    оригинала, а время создания у неё новое;
-#  - файл старше своей папки профиля: копия с сохранёнными временами
-#    (robocopy /COPY:DAT) несёт и старое время создания, а папку под
-#    неё завели только что.
-function Get-CgProfileCopyMarks {
-    param([string]$Udd)
-    $out = @()
-    $root = $null
-    try { $root = Get-Item -LiteralPath $Udd -Force -ErrorAction Stop } catch { return $out }
-    $files = @(Get-ChildItem -LiteralPath $Udd -Recurse -Depth 3 -File -Force -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -in @('Cookies', 'Login Data', 'Web Data', 'Local State') })
-    foreach ($f in $files) {
-        $rel = $f.FullName.Substring($Udd.Length).TrimStart('\')
-        if ($f.LastWriteTime -lt $f.CreationTime.AddSeconds(-2)) {
-            $out += "$rel — изменён $($f.LastWriteTime.ToString('dd.MM HH:mm')), а создан $($f.CreationTime.ToString('dd.MM HH:mm:ss'))"
-        } elseif ($f.CreationTime -lt $root.CreationTime.AddMinutes(-1)) {
-            $out += "$rel — создан $($f.CreationTime.ToString('dd.MM HH:mm')), раньше своей папки ($($root.CreationTime.ToString('dd.MM HH:mm')))"
-        }
-    }
-    return $out
-}
+# Get-CgProfileRoot и Get-CgProfileCopyMarks живут в Core.ps1: ими же
+# пользуется проверка системы (lib\Checks.ps1), а она этот файл не грузит.
 
 function Resolve-CgProcCreateEvent {
     param($State, $Ev)

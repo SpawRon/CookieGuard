@@ -23,19 +23,28 @@
 
 function Get-CgLangPath { Join-Path (Get-CgDir 'state') 'language.txt' }
 
+# Язык — выбор человека, а не компьютера: сначала его собственная
+# настройка в профиле (её окно может записать и без прав
+# администратора), потом общий state\language.txt прежних версий.
 function Get-CgLang {
     $v = ''
-    try {
-        $p = Get-CgLangPath
-        if (Test-Path -LiteralPath $p) { $v = ([IO.File]::ReadAllText($p)).Trim() }
-    } catch { }
+    try { $v = "$((Get-CgPrefs)['Lang'])" } catch { }
+    if (-not $v) {
+        try {
+            $p = Get-CgLangPath
+            if (Test-Path -LiteralPath $p) { $v = ([IO.File]::ReadAllText($p)).Trim() }
+        } catch { }
+    }
     if ($v -eq 'en') { return 'en' }
     return 'ru'
 }
 
 function Set-CgLang {
     param([ValidateSet('ru', 'en')][string]$Lang)
-    [IO.File]::WriteAllText((Get-CgLangPath), $Lang, (New-Object System.Text.UTF8Encoding $false))
+    $ok = $false
+    try { $ok = [bool](Set-CgPref 'Lang' $Lang) } catch { }
+    try { [IO.File]::WriteAllText((Get-CgLangPath), $Lang, (New-Object System.Text.UTF8Encoding $false)); $ok = $true } catch { }
+    if (-not $ok) { throw 'Не удалось сохранить язык' }
 }
 
 $script:CgLang = Get-CgLang

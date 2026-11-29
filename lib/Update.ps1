@@ -133,7 +133,7 @@ function Test-CgUpdate {
 #  раздаче. Запущенный .exe Windows заменить не даст, и это не
 #  беда — он только запускает .ps1 и меняется крайне редко.
 # ------------------------------------------------------------
-$script:CgUpdateSkip = @('state', 'logs', 'reports', 'evidence', 'quarantine', '.git', '.github', 'obj')
+$script:CgUpdateSkip = @('state', 'logs', 'reports', 'evidence', 'quarantine', '.git', '.github', 'obj', 'tests')
 
 function Install-CgUpdate {
     param([string]$Sha, [scriptblock]$Progress = $null)

@@ -883,6 +883,30 @@ function Read-CgSharedText {
     try { return (New-Object IO.StreamReader($fs, [Text.Encoding]::UTF8)).ReadToEnd() } finally { $fs.Dispose() }
 }
 
+# Хвост файла: только последние строки. Летопись за месяц — 13 МБ, и
+# окно при каждом запуске читало её целиком, чтобы показать последние
+# триста строк. Читаем с конца кусок, которого хватает; не хватило —
+# кусок вдвое больше.
+function Read-CgTailLines {
+    param([string]$Path, [int]$Max = 300)
+    $fs = New-Object IO.FileStream($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
+    try {
+        $len = $fs.Length
+        $take = [int64][Math]::Min($len, [int64]1MB)
+        while ($true) {
+            $null = $fs.Seek($len - $take, [IO.SeekOrigin]::Begin)
+            $buf = New-Object byte[] $take
+            $got = 0
+            while ($got -lt $take) { $n = $fs.Read($buf, $got, [int]($take - $got)); if ($n -le 0) { break }; $got += $n }
+            $lines = @(([Text.Encoding]::UTF8.GetString($buf, 0, $got)) -split "`r?`n" | Where-Object { $_ })
+            if ($take -lt $len -and $lines.Count) { $lines = @($lines | Select-Object -Skip 1) }   # первая строка обрезана
+            elseif ($lines.Count) { $lines[0] = $lines[0].TrimStart([char]0xFEFF) }
+            if ($lines.Count -ge $Max -or $take -ge $len) { return $lines }
+            $take = [int64][Math]::Min($len, $take * 2)
+        }
+    } finally { $fs.Dispose() }
+}
+
 # Последние события, новые первыми
 function Get-CgEventHistory {
     param([int]$Max = 300)
@@ -890,7 +914,7 @@ function Get-CgEventHistory {
     $out = New-Object System.Collections.ArrayList
     foreach ($f in $files) {
         $lines = @()
-        try { $lines = @((Read-CgSharedText $f.FullName) -split "`r?`n" | Where-Object { $_ }) } catch { }
+        try { $lines = @(Read-CgTailLines $f.FullName ($Max - $out.Count)) } catch { }
         for ($i = $lines.Count - 1; $i -ge 0 -and $out.Count -lt $Max; $i--) {
             $e = ConvertFrom-CgEventRecord $lines[$i]
             if ($e) { $null = $out.Add($e) }

@@ -472,6 +472,52 @@ function Test-CgOwnTaskCommand {
     return 'сторож, следит за файлами cookie'
 }
 
+# Какой файл запускает команда автозапуска. Вынесено из Get-CgAutorunList,
+# чтобы проверять отдельно (tests\Rules.Tests.ps1).
+function Resolve-CgCommandExe {
+    param([string]$Command)
+    # Путь без кавычек может содержать пробелы («C:\Program Files\...»),
+    # поэтому «первое слово до пробела» не годится: в $exe попадала вся
+    # командная строка вместе с аргументами, файл «не находился на
+    # диске», а слово hidden из ключа --start-hidden поднимало находку
+    # до CRIT. Берём префикс, который оканчивается на расширение
+    # программы и существует на диске.
+    $exe = "$Command".Trim()
+    if ($exe -match '^"([^"]+)"') {
+        $exe = $matches[1]
+    } else {
+        $exp  = [Environment]::ExpandEnvironmentVariables($exe)
+        $cand = ''
+        foreach ($m in [regex]::Matches($exp, '(?i)\.(exe|dll|bat|cmd|vbs|js|ps1|scr|com|msi)(?=\s|$)')) {
+            $c = $exp.Substring(0, $m.Index + $m.Length)
+            if (-not $cand) { $cand = $c }
+            if (Test-Path -LiteralPath $c) { $cand = $c; break }
+        }
+        if ($cand) { $exe = $cand }
+    }
+    $exe = [Environment]::ExpandEnvironmentVariables($exe)
+    # Голое имя («powershell.exe») Windows ищет в System32 и PATH.
+    # Проверка искала его в текущей папке, не находила, писала «файл
+    # не найден на диске» и добавляла к риску — у задачи, которая
+    # ссылается на самый обычный powershell.
+    if ($exe -and $exe -notmatch '[\\/:]') {
+        $found = ''
+        foreach ($d in @((Join-Path $env:windir 'System32'), (Join-Path $env:windir 'System32\WindowsPowerShell\v1.0'), $env:windir)) {
+            foreach ($n in @($exe, "$exe.exe")) {
+                $c = Join-Path $d $n
+                if (Test-Path -LiteralPath $c -PathType Leaf) { $found = $c; break }
+            }
+            if ($found) { break }
+        }
+        if (-not $found) {
+            try { $gc = Get-Command -Name $exe -CommandType Application -ErrorAction Stop | Select-Object -First 1; if ($gc) { $found = $gc.Source } } catch { }
+        }
+        if ($found) { $exe = $found }
+    }
+    $exe = Get-CgNormPath $exe
+    return $exe
+}
+
 function Get-CgAutorunList {
     # ArrayList, а не массив: вложенная функция может дописывать только в объект,
     # присваивание $list += создало бы у неё собственную копию
@@ -480,26 +526,7 @@ function Get-CgAutorunList {
     function Add-Entry {
         param([string]$Source, [string]$Name, [string]$Command, [string]$Kind)
         if (-not $Command) { return }
-        # Путь без кавычек может содержать пробелы («C:\Program Files\...»),
-        # поэтому «первое слово до пробела» не годится: в $exe попадала вся
-        # командная строка вместе с аргументами, файл «не находился на
-        # диске», а слово hidden из ключа --start-hidden поднимало находку
-        # до CRIT. Берём префикс, который оканчивается на расширение
-        # программы и существует на диске.
-        $exe = $Command.Trim()
-        if ($exe -match '^"([^"]+)"') {
-            $exe = $matches[1]
-        } else {
-            $exp  = [Environment]::ExpandEnvironmentVariables($exe)
-            $cand = ''
-            foreach ($m in [regex]::Matches($exp, '(?i)\.(exe|dll|bat|cmd|vbs|js|ps1|scr|com|msi)(?=\s|$)')) {
-                $c = $exp.Substring(0, $m.Index + $m.Length)
-                if (-not $cand) { $cand = $c }
-                if (Test-Path -LiteralPath $c) { $cand = $c; break }
-            }
-            if ($cand) { $exe = $cand }
-        }
-        $exe = Get-CgNormPath ([Environment]::ExpandEnvironmentVariables($exe))
+        $exe = Resolve-CgCommandExe $Command
 
         $cls = Get-CgPathClass $exe
         $sig = $null
@@ -1039,6 +1066,16 @@ function Invoke-CgExtVerify {
 # ------------------------------------------------------------
 # 7. Копии баз cookie + права
 # ------------------------------------------------------------
+# Профиль, который браузер создал сам, и копия профиля отличаются
+# временем файлов (Get-CgProfileCopyMarks в lib\Core.ps1): сторож
+# научился этому в 3.2, а проверка системы — нет. На этом компьютере
+# в Temp лежат сотни профилей, созданных Chrome при запусках из
+# программ (рендер, автотесты, Playwright), и каждая проверка
+# начиналась с «793 критичные находки ждут разбора». Теперь:
+#   - профиль, созданный браузером, — одна сводная заметка на всё;
+#   - копия профиля (время записи раньше создания, файл старше
+#     папки) — CRIT, одна строка на профиль, а не на каждый файл;
+#   - отдельный файл базы без профиля рядом — CRIT, как и было.
 function Get-CgCopyFindings {
     $f = @()
     $names = @('cookies', 'login data', 'cookies.sqlite', 'logins.json', 'key4.db', 'web data')
@@ -1046,6 +1083,9 @@ function Get-CgCopyFindings {
                      "$env:USERPROFILE\Desktop", "$env:PUBLIC", "$env:ProgramData", "$env:APPDATA")
     $browserRoots = @(Get-CgBrowsers | ForEach-Object { $_.Root.ToLowerInvariant() })
     $copies = 0; $ownStores = 0
+    $profFiles = @{}      # корень профиля -> найденные базы
+    $profRoot = @{}       # корень профиля как он записан на диске
+    $madeByBrowser = @{}  # корень профиля, созданного браузером -> где лежит
 
     foreach ($r in $searchRoots) {
         if (-not (Test-Path -LiteralPath $r)) { continue }
@@ -1082,11 +1122,54 @@ function Get-CgCopyFindings {
                 $f += New-CgFinding 'NOTE' 'Копии' ('Своё хранилище cookie у программы: {0}' -f $app) ("Путь: $($file.FullName)`nИзменён: $($file.LastWriteTime)`n`nЭто не копия браузера — программа на Chromium хранит здесь свои сессии.`nОпасно, только если вы эту программу не ставили.") $file.FullName '' $app
                 continue
             }
+
+            # Профиль целиком (рядом Local State): решаем по профилю, один раз
+            $udd = Get-CgProfileRoot $file.FullName
+            if ($udd) {
+                $uk = $udd.ToLowerInvariant()
+                if (-not $profFiles.ContainsKey($uk)) { $profFiles[$uk] = New-Object System.Collections.ArrayList; $profRoot[$uk] = $udd }
+                $null = $profFiles[$uk].Add($file)
+                continue
+            }
+
+            # Local State нет (профиль недоудалён или собран частично), но
+            # рядом то, что создаёт только сам движок Chromium, а у файла нет
+            # следа копирования — это тоже профиль, заведённый браузером.
+            $dir = Split-Path -Parent $file.FullName
+            $eng = 0
+            foreach ($s in @('Local Storage', 'GPUCache', 'blob_storage', 'Code Cache', 'Session Storage',
+                             'IndexedDB', 'Network Persistent State', 'Service Worker', 'Preferences', 'Shared Dictionary')) {
+                if (Test-Path -LiteralPath (Join-Path $dir $s)) { $eng++ }
+            }
+            if ($eng -ge 2 -and $file.LastWriteTime -ge $file.CreationTime.AddSeconds(-2)) {
+                $madeByBrowser[$dir.ToLowerInvariant()] = $dir
+                continue
+            }
+
             $copies++
-            $f += New-CgFinding 'CRIT' 'Копии' ('Копия базы браузера в неожиданном месте: {0}' -f $file.Name) ("Путь: $($file.FullName)`nРазмер: $([math]::Round($file.Length/1KB)) КБ`nСоздан: $($file.CreationTime)`nИзменён: $($file.LastWriteTime)`n`nБраузеры и обычные программы сюда такие файлы не кладут.") $file.FullName
+            $f += New-CgFinding 'CRIT' 'Копии' ('Копия базы браузера в неожиданном месте: {0}' -f $file.Name) ("Путь: $($file.FullName)`nРазмер: $([math]::Round($file.Length/1KB)) КБ`nСоздан: $($file.CreationTime)`nИзменён: $($file.LastWriteTime)`n`nБраузеры и обычные программы сюда такие файлы не кладут, а рядом нет и профиля браузера (Local State) — это отдельно унесённая база.") $file.FullName
         }
     }
-    if (-not $copies) { $f += New-CgFinding 'OK' 'Копии' ('Копий баз cookie в подозрительных местах нет (своих хранилищ у программ: {0})' -f $ownStores) }
+
+    # Скопированные профили — по строке на профиль
+    foreach ($uk in @($profFiles.Keys)) {
+        $root = $profRoot[$uk]
+        $marks = @(Get-CgProfileCopyMarks $root -Files @($profFiles[$uk]))
+        if (-not $marks.Count) { $madeByBrowser[$uk] = $root; continue }
+        $copies++
+        $list = (($profFiles[$uk] | Select-Object -First 6 | ForEach-Object { '  ' + $_.FullName.Substring($root.Length).TrimStart('\') }) -join "`n")
+        $f += New-CgFinding 'CRIT' 'Копии' ('Скопированный профиль браузера: {0}' -f (Split-Path -Leaf $root)) ("Папка: $root`nБазы внутри:`n$list`n`nЭто копия, а не профиль, созданный браузером:`n" + (($marks | Select-Object -First 5 | ForEach-Object { '  ' + $_ }) -join "`n") + "`n`nТак готовят cookie к расшифровке через отладочный порт или к отправке наружу. Если копировали не вы — разберитесь немедленно.") $root
+    }
+
+    # Профили, которые браузер завёл сам, — одной заметкой на все
+    if ($madeByBrowser.Count) {
+        $groups = @($madeByBrowser.Values | Group-Object { (Split-Path -Leaf $_) -replace '[-_.][A-Za-z0-9]{5,}$', '-*' } | Sort-Object Count -Descending)
+        $top = (($groups | Select-Object -First 6 | ForEach-Object { '  {0} — {1}' -f $_.Name, $_.Count }) -join "`n")
+        $where = (($madeByBrowser.Values | ForEach-Object { Split-Path -Parent $_ } | Sort-Object -Unique | Select-Object -First 4) -join "`n  ")
+        $f += New-CgFinding 'NOTE' 'Копии' ('Профили браузера, созданные программами: {0}' -f $madeByBrowser.Count) ("Где: `n  $where`nЧаще всего:`n$top`n`nКаждый из них браузер создал сам при запуске с --user-data-dir: так работают автотесты, Playwright, рендер страниц в картинки, Electron-сборки. Признаков копии (время записи раньше создания, файлы старше своей папки) нет ни у одного.`nСессий ваших браузеров в них нет. Если они не нужны — их можно удалить вместе с папкой Temp.")
+    }
+
+    if (-not $copies) { $f += New-CgFinding 'OK' 'Копии' ('Копий баз cookie в подозрительных местах нет (своих хранилищ у программ: {0}, профилей, созданных браузером: {1})' -f $ownStores, $madeByBrowser.Count) }
 
     $aclBad = 0
     foreach ($t in (Get-CgTargetFiles | Where-Object { $_.Path -match '\\(Cookies|Login Data)$' })) {
@@ -1150,8 +1233,8 @@ function Get-CgRecentFileFindings {
 function Test-CgAuditEnabled {
     # Разбор вынесен в Core.ps1: раньше здесь искалось слово Success
     # в выводе на языке системы, и на русской Windows включённый
-    # аудит читался как выключенный.
-    return (Get-CgAuditPolState '{0CCE921D-69AE-11D9-BED3-505054503030}').Enabled
+    # аудит читался как выключенный. Без прав — ответ сторожа.
+    return [bool](Get-CgFsAuditState).On
 }
 
 # Расшифровка того, ЧТО именно делали с файлом. Это принципиально:
@@ -1215,11 +1298,78 @@ $script:CgAvReaders = @{
     'bdservicehost.exe'         = @{ Signer = 'Bitdefender';  Who = 'антивирус Bitdefender' }
 }
 
+# Включён ли аудит доступа к файлам: $true / $false / $null («узнать
+# нельзя»). Без прав администратора auditpol не отвечает, и прежде это
+# читалось как «выключен»: красная плитка в обзоре, «аудит: выкл» в
+# заголовке и находка в каждой проверке — при работающем аудите. Теперь
+# без прав спрашиваем сторожа (он пишет state\protect-status.json).
+function Get-CgFsAuditState {
+    $st = Get-CgAuditPolState '{0CCE921D-69AE-11D9-BED3-505054503030}'
+    if ($st.Ok) { return [PSCustomObject]@{ On = [bool]$st.Enabled; Source = 'local' } }
+    if (Get-Command Read-CgProtectReport -ErrorAction SilentlyContinue) {
+        $r = Read-CgProtectReport
+        if ($r -and $r.Parts.ContainsKey('fsaudit') -and $null -ne $r.Parts['fsaudit'].On) {
+            return [PSCustomObject]@{ On = [bool]$r.Parts['fsaudit'].On; Source = 'guard' }
+        }
+    }
+    return [PSCustomObject]@{ On = $null; Source = 'none' }
+}
+
+# Без прав администратора журнал безопасности не прочесть, но сторож
+# его читает и всё, что касается баз cookie, пишет в свою летопись
+# (logs\events-*.jsonl). История обращений берётся оттуда.
+function Get-CgGuardAccessFindings {
+    param([int]$Days = 7)
+    $f = @()
+    $since = (Get-Date).AddDays(-$Days)
+    $files = @(Get-ChildItem -LiteralPath (Get-CgDir 'logs') -Filter 'events-*.jsonl' -File -ErrorAction SilentlyContinue |
+               Where-Object { $_.LastWriteTime -ge $since } | Sort-Object Name)
+    $groups = @{}
+    foreach ($fl in $files) {
+        $txt = ''
+        try {
+            $fs = New-Object IO.FileStream($fl.FullName, [IO.FileMode]::Open, [IO.FileAccess]::Read, ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
+            try { $txt = (New-Object IO.StreamReader($fs, [Text.Encoding]::UTF8)).ReadToEnd() } finally { $fs.Dispose() }
+        } catch { continue }
+        foreach ($l in ($txt -split "`r?`n")) {
+            if ($l -notmatch '"kind":"(Доступ|Приманка|Копия)"') { continue }
+            try { $j = $l | ConvertFrom-Json -ErrorAction Stop } catch { continue }
+            $t = $null
+            try { $t = [datetime]::Parse("$($j.t)", [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind).ToLocalTime() } catch { continue }
+            if ($t -lt $since) { continue }
+            $key = "$($j.sev)|$($j.kind)|$($j.proc)"
+            if (-not $groups.ContainsKey($key)) {
+                $groups[$key] = [PSCustomObject]@{ Sev = "$($j.sev)"; Kind = "$($j.kind)"; Proc = "$($j.proc)"; Path = "$($j.path)"; Count = 0; First = $t; Last = $t; Titles = New-Object System.Collections.ArrayList; Detail = "$($j.detail)" }
+            }
+            $g = $groups[$key]
+            $g.Count++; $g.Last = $t
+            if ($g.Titles.Count -lt 6) { $null = $g.Titles.Add(('{0}  {1}' -f $t.ToString('dd.MM HH:mm'), $j.title)) }
+        }
+    }
+    foreach ($g in ($groups.Values | Sort-Object { @{ 'CRIT' = 0; 'WARN' = 1; 'NOTE' = 2 }["$($_.Sev)"] }, Proc)) {
+        $sev = $(if ($g.Sev -in @('CRIT', 'WARN', 'NOTE', 'OK', 'INFO')) { $g.Sev } else { 'NOTE' })
+        $who = $(if ($g.Proc) { $g.Proc } else { '(неизвестно)' })
+        $d = "Программа: $who`nТип: $($g.Kind)`nСобытий: $($g.Count)`nПервое: $($g.First.ToString('dd.MM.yyyy HH:mm:ss'))`nПоследнее: $($g.Last.ToString('dd.MM.yyyy HH:mm:ss'))`n`n" +
+             (($g.Titles | ForEach-Object { '  ' + $_ }) -join "`n") + "`n`nПоследнее событие целиком:`n$($g.Detail)`n`nИсточник: летопись сторожа (он читает журнал безопасности от SYSTEM). Окно запущено без прав администратора и само этот журнал не видит."
+        $f += New-CgFinding $sev 'Аудит' ('{0}: {1} — событий за {2} дн.: {3}' -f $g.Kind, $who, $Days, $g.Count) $d $g.Path
+    }
+    if (-not $groups.Count) {
+        $f += New-CgFinding 'OK' 'Аудит' ('За {0} дн. сторож не видел посторонних обращений к базам cookie и паролей' -f $Days) 'Источник: летопись сторожа. Он читает журнал безопасности от SYSTEM и записывает каждое обращение к базам, которое стоит внимания; обычная работа браузера и антивируса туда не попадает.'
+    }
+    return $f
+}
+
 function Get-CgAuditHistoryFindings {
     param([int]$Days = 7)
     $f = @()
-    if (-not (Test-CgAuditEnabled)) {
-        $f += New-CgFinding 'WARN' 'Аудит' 'Аудит доступа к файлам выключен — истории обращений нет' 'Нажмите «Включить аудит», чтобы Windows начала записывать, какая программа открывает файлы cookie. Без этого вопрос «кто взял мои cookie» остаётся без ответа.'
+    $au = Get-CgFsAuditState
+    if ($au.Source -eq 'guard' -and $au.On) { return @(Get-CgGuardAccessFindings $Days) }
+    if ($null -eq $au.On) {
+        $f += New-CgFinding 'NOTE' 'Аудит' 'Не видно, включён ли аудит доступа к файлам' 'Окно запущено без прав администратора, а сторож сейчас не отвечает — спросить некого. Запустите окно с правами администратора или проверьте сторожа в разделе «Защита».'
+        return $f
+    }
+    if (-not $au.On) {
+        $f += New-CgFinding 'WARN' 'Аудит' 'Аудит доступа к файлам выключен — истории обращений нет' 'Включите автозащиту в разделе «Защита», чтобы Windows начала записывать, какая программа открывает файлы cookie. Без этого вопрос «кто взял мои cookie» остаётся без ответа.'
         return $f
     }
 
