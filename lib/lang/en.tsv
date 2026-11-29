@@ -2038,3 +2038,181 @@ AppData разложена по полкам	AppData sorted out
 Так готовят cookie к расшифровке через отладочный порт или к отправке наружу.	This is how cookies are prepared for decryption through the debug port or for sending out.
 {0} — изменён {1}, а создан {2}	{0}: modified {1} but created {2}
 {0} — создан {1}, раньше своей папки ({2})	{0}: created {1}, earlier than its own folder ({2})
+# ---- 3.3: the guard's answer, protection page, overview, settings ----
+{0} из {1} частей работают	{0} of {1} parts working
+03 — МОНИТОР	03 — MONITOR
+04 — НАХОДКИ	04 — FINDINGS
+05 — ПРОВЕРКА ФАЙЛОВ	05 — FILE CHECK
+10 — СЕТЬ	10 — NETWORK
+12 — КАРАНТИН	12 — QUARANTINE
+13 — ДОВЕРЕННЫЕ	13 — TRUSTED
+14 — ЖУРНАЛ	14 — LOG
+15 — ПАРАМЕТРЫ	15 — SETTINGS
+−12 ч	−12 h
+−24 ч	−24 h
+AppData — место, куда любая программа пишет без прав администратора. Поэтому туда же ставят себя воры паролей и майнеры. Папка подписана тем, чьи программы внутри, и отмечена, если из неё что-то стартует с Windows.	AppData is where any program can write without administrator rights, which is why password stealers and miners install themselves there too. Each folder is labelled with whoever signed the programs inside it, and marked if something in it starts with Windows.
+Автозащита включена, но сторож не отмечался больше полутора минут.	Auto-protection is on, but the guard has not checked in for more than a minute and a half.
+Автозащита включена, но сторож не отмечался больше полутора минут. Пока он молчит, никто не следит за базами и не возвращает выключенное. «Починить» поднимет его заново.	Auto-protection is on, but the guard has not checked in for more than a minute and a half. While it is silent, nobody watches the databases or turns back on what was switched off. “Fix” will start it again.
+Автозащита починена	Auto-protection fixed
+Сторожу нужно несколько секунд, чтобы отметиться на новой версии.	The guard needs a few seconds to check in on the new version.
+Авто-карантин читает сторож, и записать выбор для него можно только с правами администратора. Windows покажет окно UAC.	Auto-quarantine is read by the guard, and the choice can only be saved for it with administrator rights. Windows will show a UAC prompt.
+Авто-карантин включён	Auto-quarantine on
+Авто-карантин выключен	Auto-quarantine off
+Сторож перезапущен с новым выбором.	The guard was restarted with the new choice.
+Агенты живут в стороже — оживут вместе с ним.	The agents live inside the guard and come back with it.
+БАЗЫ COOKIE И ПАРОЛЕЙ	COOKIE AND PASSWORD DATABASES
+Без автозащиты наблюдение идёт, только пока открыто окно.	Without auto-protection, monitoring only runs while the window is open.
+без аудита: {0}	not audited: {0}
+без подписи:	unsigned:
+было выключено, возвращено	was off, turned back on
+В этом срезе пусто	Nothing in this view
+вернуть не удалось	could not turn back on
+возвращено	turned back on
+версия окна:      {0}	window version:   {0}
+версия сторожа:   {0}	guard version:    {0}
+права окна:       {0}	window rights:    {0}
+программа:        {0}	program:          {0}
+данные:           {0}	data:             {0}
+настройки окна:   {0}	window settings:  {0}
+обычные — смотрит глазами сторожа	standard — sees through the guard's eyes
+до 3.3	before 3.3
+включён (по данным сторожа)	on (as reported by the guard)
+включена (по данным сторожа)	on (as reported by the guard)
+выключена (по данным сторожа)	off (as reported by the guard)
+выключен или не известен	off or unknown
+Включить выключенное с правами администратора.	Turn on what is off, with administrator rights.
+Всё на месте	Everything is in place
+все события  →	all events  →
+Всё, что настраивается один раз и дальше работает само. Язык и масштаб окна запоминаются для вас лично и без прав администратора.	Everything you set once and then forget. Language and window scale are remembered for you personally, without administrator rights.
+За 25 секунд отчёта не пришло. Он мог быть занят — попробуйте ещё раз или почините с правами администратора.	No report came within 25 seconds. It may have been busy — try again or fix with administrator rights.
+ЗА СУТКИ	LAST 24 HOURS
+Записать	Save
+ЗАЩИТА	PROTECTION
+СЕТЬ И БРАУЗЕР	NETWORK AND BROWSER
+ПРОВЕРКА	SCANNING
+ОКНО	WINDOW
+О ПРОГРАММЕ	ABOUT
+Параметры	Settings
+защита выключена	protection off
+защита: {0} {1}	protection: {0} {1}
+часть не работает	part is down
+части не работают	parts are down
+частей не работают	parts are down
+защита: видно не всё	protection: not fully visible
+защита: работает	protection: working
+ИЗМЕНЁН	CHANGED
+ПРОФИЛЬ	PROFILE
+ЧТО ХРАНИТ	WHAT IT HOLDS
+под аудитом	audited
+без аудита	not audited
+ключ шифрования	encryption key
+пароли	passwords
+весь браузер	whole browser
+{0} из {1}	{0} of {1}
+отметился {0} с назад	checked in {0} s ago
+ключ шифрования Local State возвращён под аудит сразу после пересохранения: {0} раз с запуска сторожа	Local State encryption key put back under audit right after the browser re-saved it: {0} times since the guard started
+критично {0} · внимание {1} · заметки {2}	critical {0} · warning {1} · notes {2}
+Менялась:	Changed:
+молчит	silent
+Монитор запущен. Включён ли аудит, окну без прав не видно, а сторож не ответил.	Monitor started. Whether auditing is on cannot be seen without administrator rights, and the guard has not answered.
+Наблюдение идёт, только пока открыто окно. Автозащита включается на странице «Защита».	Monitoring only runs while the window is open. Auto-protection is turned on on the Protection page.
+не видно	not visible
+Окну без прав не видно, а сторож не ответил	The window cannot see this without rights, and the guard has not answered
+окну без прав не видно, а сторож этого не сообщил	the window cannot see this without rights, and the guard did not report it
+окну без прав не видно, а сторож не отвечает	the window cannot see this without rights, and the guard is not answering
+Не видно, включён ли аудит доступа к файлам	Cannot see whether file access auditing is on
+Окно запущено без прав администратора, а сторож сейчас не отвечает — спросить некого. Запустите окно с правами администратора или проверьте сторожа в разделе «Защита».	The window runs without administrator rights and the guard is not answering — there is nobody to ask. Run the window as administrator or check the guard on the Protection page.
+Не работает частей: {0}	Parts down: {0}
+не установлен	not installed
+неизвестно — внутри нет подписанных программ	unknown — no signed programs inside
+Неподписанная программа в папке, из которой что-то стартует с Windows, или имя крупной компании без её подписи — так устроено большинство воров паролей и майнеров. Проверьте программы этой папки на VirusTotal.	An unsigned program in a folder that starts something with Windows, or a big company's name without its signature — that is how most password stealers and miners are built. Check this folder's programs on VirusTotal.
+нет — и для наблюдения не нужны	no — and none are needed to watch
+Окно смотрит глазами сторожа: он работает от SYSTEM, раз в минуту проверяет каждую часть защиты, возвращает выключенное и отвечает окну (state\protect-status.json). Права администратора нужны, только чтобы включить или выключить автозащиту, поставить сторожа заново или отправить файл в карантин.	The window sees through the guard's eyes: it runs as SYSTEM, checks every part of the protection once a minute, turns back on what was switched off and answers the window (state\protect-status.json). Administrator rights are only needed to turn auto-protection on or off, reinstall the guard or quarantine a file.
+Одна часть защиты не работает	One part of the protection is down
+Частей защиты не работает: {0}	Protection parts down: {0}
+окно без прав администратора видит не всё, а сторож не ответил	the window without administrator rights does not see everything, and the guard has not answered
+Окно без прав администратора: состояние защиты — по ответу сторожа, «Починить» попросит его же.	Window without administrator rights: protection state comes from the guard, and “Fix” asks the guard too.
+Около минуты. Находки появятся здесь, как только проверка закончится; ход — в строке состояния внизу.	About a minute. Findings will appear here as soon as the scan finishes; progress is in the status bar below.
+от SYSTEM · отметился {0} с назад	as SYSTEM · checked in {0} s ago
+ответ сторожа (SYSTEM) — для {0} из {1} частей · {2} с назад	the guard's answer (SYSTEM) — for {0} of {1} parts · {2} s ago
+Ответ сторожа: он проверяет от имени SYSTEM. Ответу {0} с.	The guard's answer: it checks as SYSTEM. The answer is {0} s old.
+по данным сторожа	as reported by the guard
+по ответу сторожа · {0} с	from the guard's answer · {0} s
+Под выбранный фильтр ничего не подошло. «Все» покажет и то, что в норме.	Nothing matches this filter. “All” also shows what is fine.
+Под защитой	Protected
+Под защитой · всё чисто	Protected · all clear
+Под защитой · критичного нет	Protected · nothing critical
+Под защитой, насколько видно	Protected, as far as can be seen
+Пока сторож не отмечается, за базами cookie никто не следит. Откройте «Защиту» — там «Починить».	While the guard is not checking in, nobody watches the cookie databases. Open Protection — “Fix” is there.
+Что именно и почему — на странице «Защита».	What exactly and why is on the Protection page.
+Проверки системы ещё не было — «Проверить систему» слева.	No system scan yet — “Scan system” is on the left.
+Попросить сторожа проверить и вернуть выключенное. Окна UAC не будет.	Ask the guard to check and turn back on what is off. No UAC prompt.
+ПОСЛЕДНИЕ ТРЕВОГИ	LATEST ALERTS
+Тревог пока не было.	No alerts yet.
+Почему не работает?	Why is it not working?
+Починить с правами администратора? Windows покажет окно UAC.	Fix with administrator rights? Windows will show a UAC prompt.
+Причина — на плите. «Починить» один раз попросит права администратора и включит то, что выключено.	The reason is on the tile. “Fix” asks for administrator rights once and turns on what is off.
+Причина — на плите. «Починить» попросит сторожа: он работает от SYSTEM и вернёт выключенное без окна UAC.	The reason is on the tile. “Fix” asks the guard: it runs as SYSTEM and turns back on what is off, without a UAC prompt.
+проверено окном	checked by the window
+проверено окном с правами администратора	checked by the window with administrator rights
+Проверено самим окном	Checked by the window itself
+Проверить сейчас	Check now
+Проверка смотрит защиту, автозапуск, процессы, расширения, копии баз cookie и ещё десяток мест — около минуты. Ничего не меняет сама.	The scan looks at protection, autostart, processes, extensions, copies of cookie databases and a dozen more places — about a minute. It changes nothing by itself.
+Проверки ещё не было	No scan yet
+Проверяю защиту...	Checking protection...
+Программ (.exe):	Programs (.exe):
+РАЗБОР СИСТЕМЫ	SYSTEM REVIEW
+ХРАНИЛИЩЕ	STORAGE
+С запуска сторожа ничего не пришлось возвращать.	Nothing had to be turned back on since the guard started.
+Сломанного не видно	Nothing broken in sight
+Состояние защиты целиком. Щелчок — страница «Защита».	The whole protection state. Click for the Protection page.
+состояние не видно: нет прав и нет ответа сторожа	state not visible: no rights and no answer from the guard
+старая версия	old version
+Перезапустится сам или по «Починить»	Restarts by itself or with “Fix”
+Не отмечался больше полутора минут	Has not checked in for over a minute and a half
+Без автозащиты наблюдение — только при открытом окне	Without auto-protection, monitoring only while the window is open
+Стартует с Windows:	Starts with Windows:
+Сторож	Guard
+СТОРОЖ	GUARD
+сторож · {0} с	guard · {0} s
+сторож · старая версия	guard · old version
+Сторож вернул: {0}	The guard turned back on: {0}
+Сторож вернуть не смог: {0}. Попробовать с правами администратора? Windows покажет окно UAC.	The guard could not turn back on: {0}. Try with administrator rights? Windows will show a UAC prompt.
+Сторож ещё не присылал отчёта: он пишет его раз в минуту, начиная с версии 3.3.	The guard has not sent a report yet: it writes one every minute, starting with version 3.3.
+сторож молчит	guard silent
+Сторож молчит	The guard is silent
+Сторож не ответил	The guard did not answer
+сторож не установлен	guard not installed
+Сторож проверил каждую часть от имени SYSTEM — чинить нечего.	The guard checked every part as SYSTEM — nothing to fix.
+Сторож проверяет защиту...	The guard is checking protection...
+Сторож проверяет и чинит — без окна UAC...	The guard is checking and fixing — no UAC prompt...
+Сторож работает на коде старше установленного. Он перезапустится сам в течение минуты или по «Починить».	The guard runs code older than what is installed. It restarts by itself within a minute or with “Fix”.
+Сторож работает от SYSTEM и отмечается каждые 20 секунд. Щелчок — страница «Защита».	The guard runs as SYSTEM and checks in every 20 seconds. Click for the Protection page.
+файлов:	files:
+файлов: {0} · браузеров: {1} · под аудитом: {2}	files: {0} · browsers: {1} · audited: {2}
+Часть папок закрыта или считалась слишком долго — размер может быть больше.	Some folders are closed or took too long to count — the size may be larger.
+Что видно — работает. Остальное окно без прав администратора само проверить не может, а сторож об этом не сообщил. Запустите окно с правами администратора, чтобы увидеть всё.	What can be seen works. The rest cannot be checked by a window without administrator rights, and the guard did not report it. Run the window as administrator to see everything.
+ЧТО РАБОТАЕТ	WORKING
+ЧТО СТОРОЖ ВОЗВРАЩАЛ	WHAT THE GUARD TURNED BACK ON
+Чья:	Whose:
+не работает	not working
+{0} — {1}	{0} — {1}
+Запустите окно с правами администратора, чтобы увидеть всё.	Run the window as administrator to see everything.
+Ключ шифрования	Encryption key
+Профили браузера, созданные программами: {0}	Browser profiles created by programs: {0}
+Скопированный профиль браузера: {0}	Copied browser profile: {0}
+Копий баз cookie в подозрительных местах нет (своих хранилищ у программ: {0}, профилей, созданных браузером: {1})	No copies of cookie databases in suspicious places (programs' own stores: {0}, profiles created by the browser: {1})
+{0}: {1} — событий за {2} дн.: {3}	{0}: {1} — events in {2} days: {3}
+За {0} дн. сторож не видел посторонних обращений к базам cookie и паролей	In {0} days the guard saw no outside access to the cookie and password databases
+Приманка	Decoy
+только чтение: {0}	read-only: {0}
+читает сторож; размер {0}	read by the guard; size {0}
+читает сторож; размер не известен	read by the guard; size unknown
+Не удалось сохранить язык	Could not save the language
+Окно без прав администратора видит не всё	The window without administrator rights does not see everything
+Тревог в летописи нет.	No alerts in the chronicle.
+{0} из {1} баз под аудитом	{0} of {1} databases audited
+размер {0} МБ	size {0} MB
+Агент	Agent
+Имя события для просьб окна ({0}) заняла чужая программа	The name of the window request event ({0}) was taken by another program
+Сторож его не взял: просьбы «Починить» без прав администратора отключены, окно будет просить права. Защита при этом работает как обычно. Чтобы найти, кто держит имя, поможет Process Explorer (поиск по «CookieGuard.HealNow»).	The guard did not take it: “Fix” requests without administrator rights are off, and the window will ask for rights. Protection itself works as usual. Process Explorer (search for “CookieGuard.HealNow”) shows who holds the name.

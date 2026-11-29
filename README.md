@@ -89,7 +89,7 @@ to install, and no third-party binaries.
 
 **Portable mode:** unpack anywhere and run `CookieGuard.exe`. All data stays next to the app.
 
-**Update:** **Protection → Program version → Update**. It pulls `main` from this repository over
+**Update:** **Settings → Program version → Update**. It pulls `main` from this repository over
 HTTPS, never runs anything from the download, and never touches your data. The ad-blocker
 extension updates itself after the app does.
 
@@ -175,7 +175,7 @@ itself whenever the app does.
 <details>
 <summary><b>Some ads still get through. What can I do?</b></summary>
 
-Open **Protection → Ad blocker → ⋯ → Choose filter lists** and add *AdGuard Base* or *AdGuard
+Open **Settings → Ad blocker → ⋯ → Choose filter lists** and add *AdGuard Base* or *AdGuard
 Russian*, plus *Fanboy's Annoyance* for pop-ups and cookie banners. You can also add any list in
 Adblock format by URL. In the extension's own settings you can block a domain or hide an element
 yourself.
