@@ -36,7 +36,7 @@ if (-not (Test-CgAdmin)) {
 }
 
 $AppName = 'CookieGuard'
-$Version = '3.1.0'
+$Version = '3.2.0'
 $Publisher = 'CookieGuard'
 $dataDir = Join-Path $env:ProgramData 'CookieGuard'
 

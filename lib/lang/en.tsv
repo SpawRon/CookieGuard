@@ -2029,3 +2029,12 @@ AppData разложена по полкам	AppData sorted out
 Расширение подхватит их само в течение минуты. Если оно подключено старой версией программы, один раз перезапустите браузер — дальше обновления доходят сами.	The extension picks them up by itself within a minute. If it was installed by an older version of the app, restart the browser once; after that updates arrive on their own.
 Скачать свежие выбранные списки (по умолчанию EasyList, RuAdList, EasyPrivacy, Peter Lowe) и перевести их в правила браузера. Из списков берутся только адреса и CSS-селекторы.	Download fresh copies of the chosen lists (by default EasyList, RuAdList, EasyPrivacy, Peter Lowe) and convert them into browser rules. Only addresses and CSS selectors are taken from the lists.
 {0} из {1} на связи	{0} of {1} checking in
+# ---- 3.2.0: fewer false alarms ----
+подпись не удалось проверить	signature could not be checked
+помощник установщика Inno Setup, запущенный из {0}	Inno Setup installer helper launched by {0}
+Этот файл — {0}, кто бы его ни запустил	This file, {0}, whoever launches it
+портов браузеров: {0}, пустых профилей автотестов: {1}	browser ports: {0}, empty automation profiles: {1}
+Это копия профиля браузера, а не профиль, созданный им самим:	This is a copy of a browser profile, not a profile the browser created itself:
+Так готовят cookie к расшифровке через отладочный порт или к отправке наружу.	This is how cookies are prepared for decryption through the debug port or for sending out.
+{0} — изменён {1}, а создан {2}	{0}: modified {1} but created {2}
+{0} — создан {1}, раньше своей папки ({2})	{0}: created {1}, earlier than its own folder ({2})

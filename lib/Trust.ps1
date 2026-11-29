@@ -75,13 +75,33 @@ function Save-CgTrustList {
     } catch { return $false }
 }
 
-# кэш на время одного прохода проверки — файл читается один раз
+# Кеш списка доверия. Окно и сторож — разные процессы: «Доверять»
+# нажимают в окне, а молчать должен сторож, который живёт неделями.
+# Прежний кеш сторожа не сбрасывался никогда, и доверенная программа
+# продолжала звенеть до его перезапуска. Теперь кеш сверяется с
+# временем записи trusted.json — не чаще раза в две секунды.
 $script:CgTrustCache = $null
 $script:CgTrustRules = $null
+$script:CgTrustStamp = ''
+$script:CgTrustCheckedAt = [datetime]::MinValue
 
 function Reset-CgTrustCache {
     $script:CgTrustCache = $null
     $script:CgTrustRules = $null
+    $script:CgTrustStamp = ''
+}
+
+function Sync-CgTrustCache {
+    $now = Get-Date
+    if (($now - $script:CgTrustCheckedAt).TotalSeconds -lt 2) { return }
+    $script:CgTrustCheckedAt = $now
+    $stamp = ''
+    try { $fi = [IO.FileInfo]::new((Get-CgTrustPath)); if ($fi.Exists) { $stamp = '{0}|{1}' -f $fi.LastWriteTimeUtc.Ticks, $fi.Length } } catch { }
+    if ($stamp -ne $script:CgTrustStamp) {
+        $script:CgTrustCache = $null
+        $script:CgTrustRules = $null
+        $script:CgTrustStamp = $stamp
+    }
 }
 
 # ------------------------------------------------------------
@@ -237,6 +257,7 @@ function Get-CgOwnerAncestor {
 }
 
 function Get-CgTrustRules {
+    Sync-CgTrustCache
     if ($null -ne $script:CgTrustRules) { return $script:CgTrustRules }
     $r = @(Get-CgTrustList | ForEach-Object { ConvertTo-CgTrustEntry $_ })
     $script:CgTrustRules = $r
@@ -245,6 +266,7 @@ function Get-CgTrustRules {
 
 # карта точных ключей — только для расширений и находок
 function Get-CgTrustMap {
+    Sync-CgTrustCache
     if ($null -ne $script:CgTrustCache) { return $script:CgTrustCache }
     $m = @{}
     foreach ($t in (Get-CgTrustRules)) {
@@ -265,7 +287,7 @@ function Get-CgTrustMap {
 #  разница между мгновением и секундами.
 # ------------------------------------------------------------
 function Test-CgTrustedFile {
-    param([string]$Path, [string]$Hash = '', [string]$ParentPath = '', [string]$ParentName = '', $Ancestors = @())
+    param([string]$Path, [string]$Hash = '', [string]$ParentPath = '', [string]$ParentName = '', $Ancestors = @(), [string]$Name = '')
 
     $rules = @(Get-CgTrustRules | Where-Object { $_.Type -eq 'file' })
     if (-not $rules.Count) { return $null }
@@ -278,7 +300,12 @@ function Test-CgTrustedFile {
     # 1) путь и папка — ничего не читаем
     foreach ($r in $rules) {
         if ($r.Scope -eq 'exact' -and $np -and $r.Path) {
-            if ($r.Path.ToLowerInvariant() -eq $np) { return $r }
+            if ($r.Path.ToLowerInvariant() -ne $np) { continue }
+            # «Только этот файл» обещает отпечаток: подменят файл —
+            # доверие перестанет действовать. Совпадения пути мало.
+            if (-not $r.Hash) { return $r }
+            if (-not $uh) { $uh = "$(Get-CgHash $Path)".ToUpperInvariant() }
+            if ($uh -and $uh -eq $r.Hash.ToUpperInvariant()) { return $r }
         } elseif ($r.Scope -eq 'folder' -and $np -and $r.Folder) {
             $f = $r.Folder.ToLowerInvariant().TrimEnd('\')
             if ($f -and $np.StartsWith($f + '\')) { return $r }
@@ -297,10 +324,13 @@ function Test-CgTrustedFile {
     #     Смотрим всю цепочку предков, а не одного родителя: railway.exe
     #     запускает node.exe, его — cmd.exe, его — Claude, и доверие
     #     «всё, что запускает Claude» обязано дойти до самого низа.
+    #     Путь потомка нужен только правилу с именем: «всё, что запускает
+    #     Claude» действует и на процесс, чей файл прочитать не успели.
     $byParent = @($rules | Where-Object { $_.Scope -eq 'parent' })
     $chain = @(Get-CgAncestorList $ParentPath $ParentName $Ancestors)
-    if ($byParent.Count -and $np -and $chain.Count) {
-        $childLeaf = (Split-Path -Leaf $np)
+    $childLeaf = ''
+    if ($np) { $childLeaf = (Split-Path -Leaf $np) } elseif ($Name) { $childLeaf = $Name.ToLowerInvariant() }
+    if ($byParent.Count -and $chain.Count) {
         foreach ($a in $chain) {
             $pIdent = Get-CgParentIdentity "$($a.Path)" "$($a.Name)"
             if (-not $pIdent) { continue }
@@ -436,9 +466,27 @@ function Get-CgTrustOptions {
             }
         }
     }
-    # Интерпретатору и неподписанному файлу верного «по программе» нет —
-    # тогда семейство и есть правильный ответ по умолчанию.
-    $familyFirst = ($familyOpt -and ($isInterp -or -not $signer))
+    # Неподписанная программа, которая не интерпретатор (ffmpeg, yt-dlp,
+    # игра): «Доверять» значит «этот файл». Раньше первым стоял «ffmpeg,
+    # запущенный из node.exe», его и выбирали — и ffmpeg звенел дальше
+    # при каждом запуске из bash или python. Отпечаток переживает любой
+    # способ запуска и сам отваливается при подмене файла.
+    $unsignedProg = ($np -and -not $signer -and -not $isInterp)
+    $exactOpt = [PSCustomObject]@{
+        Scope = 'exact'
+        Title = $(if ($unsignedProg) { "Этот файл — $leaf, кто бы его ни запустил" } else { 'Только этот файл' })
+        Hint  = $(if ($signer) {
+                    'Самое узкое. После обновления программы доверие перестанет действовать и находка вернётся.'
+                } else {
+                    'Привязано к отпечатку: подменят файл — доверие само перестанет действовать.'
+                })
+        Safe  = 'good'
+    }
+    if ($unsignedProg) { $out += $exactOpt }
+
+    # Интерпретатору верного «по программе» нет — тогда семейство и
+    # есть правильный ответ по умолчанию.
+    $familyFirst = ($familyOpt -and $isInterp)
     if ($familyFirst) { $out += $familyOpt }
 
     # Для интерпретатора «родитель» — правильный ответ по умолчанию, и
@@ -491,16 +539,7 @@ function Get-CgTrustOptions {
         }
     }
 
-    $out += [PSCustomObject]@{
-        Scope = 'exact'
-        Title = 'Только этот файл'
-        Hint  = $(if ($signer) {
-                    'Самое узкое. После обновления программы доверие перестанет действовать и находка вернётся.'
-                } else {
-                    'Привязано к отпечатку: подменят файл — доверие само перестанет действовать.'
-                })
-        Safe  = 'good'
-    }
+    if (-not $unsignedProg) { $out += $exactOpt }
 
     if ($dir) {
         $out += [PSCustomObject]@{
