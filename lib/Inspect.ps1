@@ -89,6 +89,16 @@ function Add-CgNode {
 #  аргументами, в кавычках, с %ProgramFiles% внутри. Без этого
 #  разбора «значение» и «файл» остались бы разными мирами.
 # ------------------------------------------------------------
+# Значение из реестра — не всегда путь: в нём кавычки, «|», «<» и
+# прочее, на чём Test-Path не отвечает «нет», а сыплет ошибкой. Разбор
+# связей перебирает сотни таких значений, и каждая ошибка уходила в
+# консоль окна.
+function Test-CgPathSafe {
+    param([string]$Path)
+    if (-not $Path -or $Path.IndexOfAny([IO.Path]::GetInvalidPathChars()) -ge 0 -or $Path.IndexOfAny([char[]]'*?') -ge 0) { return $false }
+    try { return [bool](Test-Path -LiteralPath $Path -ErrorAction Stop) } catch { return $false }
+}
+
 function Get-CgPathFromValue {
     param($Value)
     $s = "$Value"
@@ -99,9 +109,9 @@ function Get-CgPathFromValue {
     if ($s -notmatch '(?i)[a-z]:\\') { return '' }
     foreach ($m in [regex]::Matches($s, '(?i)\.(exe|dll|bat|cmd|vbs|js|ps1|scr|com|msi|jsx)(?=\s|$|"|,)')) {
         $cand = $s.Substring(0, $m.Index + $m.Length)
-        if (Test-Path -LiteralPath $cand) { return $cand }
+        if ((Test-CgPathSafe $cand)) { return $cand }
     }
-    if (Test-Path -LiteralPath $s) { return $s }
+    if ((Test-CgPathSafe $s)) { return $s }
     return ''
 }
 

@@ -1135,11 +1135,15 @@ function Get-CgCopyFindings {
             # Local State нет (профиль недоудалён или собран частично), но
             # рядом то, что создаёт только сам движок Chromium, а у файла нет
             # следа копирования — это тоже профиль, заведённый браузером.
+            # Cookies новых Chrome лежит в Default\Network — признаки движка
+            # тогда ищем и на уровень выше, в самой папке профиля.
             $dir = Split-Path -Parent $file.FullName
+            $look = @($dir)
+            if ((Split-Path -Leaf $dir) -eq 'Network') { $look += (Split-Path -Parent $dir) }
             $eng = 0
             foreach ($s in @('Local Storage', 'GPUCache', 'blob_storage', 'Code Cache', 'Session Storage',
                              'IndexedDB', 'Network Persistent State', 'Service Worker', 'Preferences', 'Shared Dictionary')) {
-                if (Test-Path -LiteralPath (Join-Path $dir $s)) { $eng++ }
+                foreach ($d in $look) { if (Test-Path -LiteralPath (Join-Path $d $s)) { $eng++; break } }
             }
             if ($eng -ge 2 -and $file.LastWriteTime -ge $file.CreationTime.AddSeconds(-2)) {
                 $madeByBrowser[$dir.ToLowerInvariant()] = $dir
