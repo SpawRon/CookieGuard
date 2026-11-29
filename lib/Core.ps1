@@ -413,8 +413,13 @@ function Get-CgAuditPolState {
 function Get-CgHash {
     param([string]$Path)
     if (-not $Path -or -not (Test-Path -LiteralPath $Path)) { return '' }
+    # Ключ — путь вместе с размером и временем записи. Сторож живёт
+    # неделями, и кеш по одному пути отдавал старый отпечаток уже
+    # подменённого файла: доверие «по отпечатку» держалось на подмене.
     $key = $Path.ToLowerInvariant()
+    try { $fi = [IO.FileInfo]::new($Path); $key = '{0}|{1}|{2}' -f $key, $fi.Length, $fi.LastWriteTimeUtc.Ticks } catch { }
     if ($script:HashCache.ContainsKey($key)) { return $script:HashCache[$key] }
+    if ($script:HashCache.Count -gt 5000) { $script:HashCache.Clear() }
     $h = ''
     try { $h = (Get-FileHash -LiteralPath $Path -Algorithm SHA256 -ErrorAction Stop).Hash } catch { }
     $script:HashCache[$key] = $h
@@ -437,7 +442,11 @@ function Get-CgPathClass {
     $p = (Get-CgNormPath $Path).ToLowerInvariant()
     if ($p -like '*\windowsapps\*') { return 'windowsapps' }
     if ($p -like '*\appdata\local\temp\*' -or $p -like '*\windows\temp\*') { return 'temp' }
-    if ($p -like '*\downloads\*')                                          { return 'downloads' }
+    # «Загрузки» — это сам скачанный файл или распакованный архив рядом
+    # с ним, а не проекты, которые люди держат в Downloads годами:
+    # E:\Downloads\aval\node_modules\@esbuild\esbuild.exe был «запущен
+    # прямо из папки Загрузки» и поднимал тревогу на каждой сборке.
+    if ($p -match '\\downloads\\(.+)$' -and ([regex]::Matches($matches[1], '\\').Count -le 1)) { return 'downloads' }
     if ($p -like '*\users\public\*' -or $p -like '*$recycle.bin*')         { return 'public' }
     if ($p -like 'c:\programdata\*')                                       { return 'programdata' }
     if ($p -like '*\appdata\roaming\*')                                    { return 'roaming' }
@@ -633,14 +642,23 @@ function Measure-CgProcessRisk {
                 $score += 40
             }
         } elseif ($sig.Status -eq 'NotSigned') {
+            # Без подписи живут ffmpeg, yt-dlp, python из venv, игры и
+            # половина открытых программ. Один этот признак — заметка, не
+            # тревога: прежние 32 очка сами по себе давали «подозрительный
+            # процесс» на каждый запуск любой неподписанной программы.
             # в Program Files без прав администратора тоже не запишешь
             if ($cls -eq 'programfiles') {
                 $null = $why.Add('файл без цифровой подписи (но в Program Files)')
-                $score += 12
+                $score += 8
             } else {
                 $null = $why.Add('файл без цифровой подписи')
-                $score += 32
+                $score += 20
             }
+        } elseif ($sig.Status -in @('UnknownError', 'Error')) {
+            # Проверка не удалась (файл занят, каталог недоступен) — это
+            # «не знаем», а не «подпись поддельная».
+            $null = $why.Add('подпись не удалось проверить')
+            $score += 20
         } elseif (-not $sig.Valid) {
             $null = $why.Add("подпись недействительна: $($sig.Status)")
             $score += 40
@@ -648,6 +666,16 @@ function Measure-CgProcessRisk {
             $null = $why.Add("подписан малоизвестным издателем: $($sig.Signer)")
             $score += 8
         }
+    }
+
+    # Установщик Inno Setup распаковывает сам себя: setup.exe кладёт
+    # Temp\is-XXXXX.tmp\setup.tmp и запускает его. Временная папка и
+    # свежесть здесь — устройство установщика, а не признак; судить
+    # надо сам setup.exe, и его судят отдельно.
+    if ($path -match '(?i)\\temp\\is-[a-z0-9]{4,8}\.tmp\\([^\\]+)\.tmp$' -and
+        $Proc.ParentName -and ($Proc.ParentName -ieq ($matches[1] + '.exe'))) {
+        $null = $why.Add("помощник установщика Inno Setup, запущенный из $($Proc.ParentName)")
+        $cls = 'installer'
     }
 
     # 2) расположение
@@ -733,6 +761,10 @@ function Measure-CgProcessRisk {
     #    powershell.exe с командой в Base64 выглядел бы безобиднее неподписанной,
     #    но безвредной утилиты.
     if ($sig -and $sig.Trusted) { $score = [int]($score * 0.35) }
+    # 9) CRIT — только за поведение. Подпись, папка и возраст файла
+    #    говорят «присмотритесь», но не «вас грабят»: свежая игра из
+    #    Загрузок без подписи набирала 76 и звенела как вор паролей.
+    if ($behav -eq 0 -and $score -gt 59) { $score = 59 }
     $score += $behav
 
     $Proc.Risk = $score

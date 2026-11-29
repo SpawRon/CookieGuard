@@ -89,6 +89,8 @@ function New-CgMonitorState {
         KnownPids    = $knownPids
         Seen         = @{}
         LastSweep    = Get-Date
+        HouseAt      = [datetime]::MinValue
+        DebugFresh   = 0
         AuditOn      = (Test-CgAuditEnabled)
         Tolerated    = @{
             'msmpeng.exe' = 'Антивирус Windows Defender'
@@ -159,8 +161,13 @@ function Get-CgLiveProc {
     $anc = @(Get-CgAncestors $tbl ([int]$ProcId))
     $parentName = ''; $parentPath = ''
     if ($anc.Count) { $parentName = $anc[0].Name; $parentPath = $anc[0].Path }
+    # Только что созданный процесс WMI иногда отдаёт без пути: образ
+    # ещё не подставлен. Пустой путь засчитывался как «процесс скрывает
+    # образ», и PowerShell, запущенный Claude, звенел как вор.
+    $exe = "$($p.ExecutablePath)"
+    if (-not $exe) { try { $exe = "$((Get-Process -Id $ProcId -ErrorAction Stop).Path)" } catch { } }
     return [PSCustomObject]@{
-        Id = $ProcId; Name = $p.Name; Path = (Get-CgNormPath $p.ExecutablePath)
+        Id = $ProcId; Name = $p.Name; Path = (Get-CgNormPath $exe)
         CommandLine = $p.CommandLine; ParentId = [int]$p.ParentProcessId
         ParentName = $parentName; ParentPath = $parentPath; Ancestors = $anc
         Started = $p.CreationDate
@@ -174,6 +181,121 @@ function Save-CgEvidence {
     $f = Join-Path $dir ('{0}-{1}.json' -f (Get-Date -Format 'yyyyMMdd-HHmmss-fff'), $Kind)
     try { $Data | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $f -Encoding UTF8 } catch { }
     return $f
+}
+
+# ------------------------------------------------------------
+#  Память повторов
+#
+#  Одна и та же находка — тот же неизменный файл, то же направление
+#  в сети, тот же профиль браузера — будила человека при каждом
+#  запуске: ffmpeg из сборки роликов дал 221 тревогу за месяц. Первый
+#  раз тревога ложится в летопись и на экран; повторы молчат, пока
+#  файл не изменится или не пройдёт срок. Подменённый файл — другой
+#  ключ (размер и время записи входят в него), и он звенит заново.
+#  Память — state\repeat.json, переживает перезапуск сторожа.
+# ------------------------------------------------------------
+$script:CgRepeat = $null
+$script:CgRepeatDirty = $false
+$script:CgRepeatSavedAt = [datetime]::MinValue
+
+function Get-CgRepeatPath { Join-Path (Get-CgDir 'state') 'repeat.json' }
+
+function Get-CgRepeatMap {
+    if ($null -ne $script:CgRepeat) { return $script:CgRepeat }
+    $m = @{}
+    $p = Get-CgRepeatPath
+    if (Test-Path -LiteralPath $p) {
+        try {
+            $j = [IO.File]::ReadAllText($p) | ConvertFrom-Json -ErrorAction Stop
+            $cut = (Get-Date).AddDays(-60)
+            foreach ($pr in $j.PSObject.Properties) {
+                $t = [datetime]::MinValue
+                if (-not [datetime]::TryParse("$($pr.Value.t)", [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind, [ref]$t)) { continue }
+                $t = $t.ToLocalTime()
+                if ($t -lt $cut) { continue }
+                $m[$pr.Name] = [PSCustomObject]@{ t = $t; sev = "$($pr.Value.sev)"; n = [int]$pr.Value.n }
+            }
+        } catch { }
+    }
+    $script:CgRepeat = $m
+    return $m
+}
+
+function Save-CgRepeatMap {
+    param([switch]$Force)
+    if (-not $script:CgRepeatDirty -or $null -eq $script:CgRepeat) { return }
+    if (-not $Force -and ((Get-Date) - $script:CgRepeatSavedAt).TotalSeconds -lt 30) { return }
+    $o = [ordered]@{}
+    foreach ($k in $script:CgRepeat.Keys) {
+        $r = $script:CgRepeat[$k]
+        $o[$k] = [ordered]@{ t = $r.t.ToString('o'); sev = $r.sev; n = $r.n }
+    }
+    $json = '{}'
+    if ($o.Count) { $json = ConvertTo-Json -InputObject $o -Depth 3 -Compress }
+    if (Write-CgFileAtomic (Get-CgRepeatPath) $json) {
+        $script:CgRepeatDirty = $false
+        $script:CgRepeatSavedAt = Get-Date
+    }
+}
+
+# $true — такое уже показывали не тише за последние $Days дней: молчим.
+# $false — показываем и запоминаем.
+function Test-CgRepeat {
+    param([string]$Key, [string]$Severity, [int]$Days = 30)
+    $m = Get-CgRepeatMap
+    $k = $Key.ToLowerInvariant()
+    $now = Get-Date
+    $r = $m[$k]
+    if ($r -and ($now - $r.t).TotalDays -lt $Days -and (Get-CgSevRank $r.sev) -ge (Get-CgSevRank $Severity)) {
+        $r.n++
+        $script:CgRepeatDirty = $true
+        Save-CgRepeatMap
+        return $true
+    }
+    $m[$k] = [PSCustomObject]@{ t = $now; sev = $Severity; n = 1 }
+    $script:CgRepeatDirty = $true
+    Save-CgRepeatMap -Force
+    return $false
+}
+
+# Отпечаток файла без чтения содержимого: путь, размер, время записи
+function Get-CgFileStamp {
+    param([string]$Path)
+    if (-not $Path) { return '' }
+    try {
+        $fi = [IO.FileInfo]::new($Path)
+        if ($fi.Exists) { return '{0}|{1}|{2}' -f $Path.ToLowerInvariant(), $fi.Length, $fi.LastWriteTimeUtc.Ticks }
+    } catch { }
+    return $Path.ToLowerInvariant()
+}
+
+# ------------------------------------------------------------
+#  Уборка: улики и журналы не растут без конца
+#
+#  Улики писались на каждую заметку, включая безвредный отладочный
+#  порт на пустом профиле: 14 тысяч файлов за полтора месяца, и ни
+#  один не удалялся. Раз в сутки: улики старше 45 дней и сверх 3000
+#  последних, текстовые журналы старше 90 дней, летопись старше года.
+# ------------------------------------------------------------
+function Invoke-CgHousekeeping {
+    $now = Get-Date
+    try {
+        $ev = @(Get-ChildItem -LiteralPath (Get-CgDir 'evidence') -File -Filter '*.json' -ErrorAction Stop | Sort-Object Name -Descending)
+        $cut = $now.AddDays(-45)
+        for ($i = 0; $i -lt $ev.Count; $i++) {
+            if ($i -ge 3000 -or $ev[$i].LastWriteTime -lt $cut) { Remove-Item -LiteralPath $ev[$i].FullName -Force -ErrorAction SilentlyContinue }
+        }
+    } catch { }
+    try {
+        $logs = Get-CgDir 'logs'
+        $cut = $now.AddDays(-90)
+        Get-ChildItem -LiteralPath $logs -File -Filter 'cookieguard-*.log' -ErrorAction Stop |
+            Where-Object { $_.LastWriteTime -lt $cut } | Remove-Item -Force -ErrorAction SilentlyContinue
+        $keep = $now.AddMonths(-12).ToString('yyyy-MM')
+        Get-ChildItem -LiteralPath $logs -File -Filter 'events-*.jsonl' -ErrorAction Stop |
+            Where-Object { $_.BaseName -match '^events-(\d{4}-\d{2})$' -and $matches[1] -lt $keep } |
+            Remove-Item -Force -ErrorAction SilentlyContinue
+    } catch { }
 }
 
 # ------------------------------------------------------------
@@ -371,14 +493,27 @@ function Resolve-CgNewProcess {
     param($State, [int]$ProcId)
     $p = Get-CgLiveProc $ProcId
     if (-not $p) { return $null }
+
+    # Electron, NW.js и PyInstaller запускают свои же копии: MTool.exe
+    # из MTool.exe, yt-dlp.exe из yt-dlp.exe. Это один запуск, а не
+    # семь — судим корневой процесс.
+    if ($p.Path -and $p.ParentPath -and ($p.Path -ieq (Get-CgNormPath $p.ParentPath))) { return $null }
+
     $p = Measure-CgProcessRisk $p
     $lvl = Get-CgRiskLevel $p.Risk
     if ($lvl -in @('OK', 'NOTE')) { return $null }
 
     # доверенная программа — молчим
-    if ($p.Path -and (Get-Command Test-CgTrustedFile -ErrorAction SilentlyContinue)) {
-        if (Test-CgTrustedFile $p.Path '' $p.ParentPath $p.ParentName $p.Ancestors) { return $null }
+    if (($p.Path -or $p.Name) -and (Get-Command Test-CgTrustedFile -ErrorAction SilentlyContinue)) {
+        if (Test-CgTrustedFile $p.Path '' $p.ParentPath $p.ParentName $p.Ancestors $p.Name) { return $null }
     }
+
+    # Тот же неизменный файл уже показывали — второй раз не будим.
+    # За поведение (команда в Base64, маскировка) ключ — вся команда:
+    # новая команда того же powershell.exe — новая находка.
+    $rk = 'proc|' + $(if ($p.Path) { Get-CgFileStamp $p.Path } else { "$($p.Name)".ToLowerInvariant() })
+    if ($lvl -eq 'CRIT') { $rk += '|' + "$($p.CommandLine)" }
+    if (Test-CgRepeat $rk $lvl 30) { return $null }
 
     $detail = "Файл: $($p.Path)`nPID: $($p.Id)`nРодитель: $($p.ParentName) (PID $($p.ParentId))`nКоманда: $($p.CommandLine)`n`n" +
               (($p.Reasons | ForEach-Object { '- ' + $_ }) -join "`n")
@@ -417,8 +552,26 @@ function Invoke-CgCopySweep {
             $key = 'c|' + $fl
             if ($State.Seen.ContainsKey($key)) { continue }
             $State.Seen[$key] = $true
-            $null = Save-CgEvidence 'copy' ([PSCustomObject]@{ Path = $f.FullName; Size = $f.Length; Created = $f.CreationTime })
-            $out += New-CgEvent 'CRIT' 'Копия' 'ПОЯВИЛАСЬ КОПИЯ БАЗЫ COOKIE ВНЕ ПАПКИ БРАУЗЕРА' ("Файл: $($f.FullName)`nРазмер: $([math]::Round($f.Length/1KB)) КБ`nСоздан: $($f.CreationTime)`n`nБраузеры не кладут такие файлы сюда. Так делают программы, которые готовят данные к отправке наружу.") '' $f.FullName
+            # Профиль, который браузер создал сам: автотесты, Playwright,
+            # рендер страниц в картинки запускают Chrome с
+            # --user-data-dir в Temp, и он кладёт туда свои Login Data и
+            # Cookies. Это не копия: рядом лежит Local State, а у файлов
+            # время записи не раньше времени создания. Копию выдаёт
+            # обратное — скопированный файл уносит время записи оригинала.
+            $udd = Get-CgProfileRoot $f.FullName
+            $marks = @()
+            if ($udd) {
+                $marks = @(Get-CgProfileCopyMarks $udd)
+                if (-not $marks.Count) { continue }
+            }
+            $why = 'Браузеры не кладут такие файлы сюда. Так делают программы, которые готовят данные к отправке наружу.'
+            if ($marks.Count) {
+                $why = "Это копия профиля браузера, а не профиль, созданный им самим:`n" +
+                       (($marks | Select-Object -First 5 | ForEach-Object { '  ' + $_ }) -join "`n") +
+                       "`nТак готовят cookie к расшифровке через отладочный порт или к отправке наружу."
+            }
+            $null = Save-CgEvidence 'copy' ([PSCustomObject]@{ Path = $f.FullName; Size = $f.Length; Created = $f.CreationTime; Marks = $marks })
+            $out += New-CgEvent 'CRIT' 'Копия' 'ПОЯВИЛАСЬ КОПИЯ БАЗЫ COOKIE ВНЕ ПАПКИ БРАУЗЕРА' ("Файл: $($f.FullName)`nРазмер: $([math]::Round($f.Length/1KB)) КБ`nСоздан: $($f.CreationTime)`n`n$why") '' $f.FullName
         }
     }
     return $out
@@ -563,7 +716,10 @@ function Invoke-CgNetPoll {
         if ($procId -le 4) { continue }
         $alive[$procId] = $true
         $ip = "$($c.RemoteAddress)"
-        if ($ip -match '^(0\.0\.0\.0|::)$') { continue }
+        # Петля (127.x, ::1) — разговор программы с самой собой или с
+        # соседним процессом. Наружу так ничего не уходит, а игры и
+        # Linza на 127.0.0.1 давали «выходит в сеть».
+        if ($ip -match '^(0\.0\.0\.0|::|::1|127\.\d+\.\d+\.\d+|::ffff:127\.\d+\.\d+\.\d+)$') { continue }
         $port = [int]$c.RemotePort
 
         # 1) под наблюдением — каждое новое направление
@@ -611,6 +767,15 @@ function Invoke-CgNetPoll {
         # браузер и известные издатели (Telegram, Discord, Microsoft…) —
         # их собственная работа
         if ($sig.Trusted) { continue }
+        # Антивирус проверяет адреса сам. Узнаём по имени и подписи
+        # издателя; у защищённого процесса антивируса путь не читается
+        # даже от SYSTEM — тогда хватает имени из списка защищённых.
+        $av = $null
+        if ($script:CgAvReaders) { $av = $script:CgAvReaders[$nameL] }
+        if ($av) {
+            if (-not $pinfo.Path -and ($script:ProtectedProcs -contains $nameL)) { continue }
+            if ($sig.Valid -and "$($sig.Signer)" -match [regex]::Escape($av.Signer)) { continue }
+        }
         if ($script:CgBrowserNames -contains $nameL -and $pinfo.Path -and $State.BrowserExes.ContainsKey($pinfo.Path.ToLowerInvariant())) { continue }
         if ($pinfo.Path -and (Get-Command Test-CgTrustedFile -ErrorAction SilentlyContinue)) {
             if (Test-CgTrustedFile $pinfo.Path) { continue }
@@ -620,6 +785,10 @@ function Invoke-CgNetPoll {
         $sev = 'WARN'
         if ($cat -eq 'recon') { $sev = 'NOTE' }
         elseif (-not $sig.Valid -and @('temp', 'downloads', 'public', 'roaming', 'programdata', 'odd') -contains $cls) { $sev = 'CRIT' }
+        # Свой бот на node.exe ходит в api.telegram.org каждый запуск.
+        # Показали раз в неделю на программу и адрес — дальше молчим,
+        # пока человек не решит: доверять или разбираться.
+        if (Test-CgRepeat ('net|{0}|{1}' -f (Get-CgFileStamp $pinfo.Path), $hit) $sev 7) { continue }
         $what = $(if ($cat -eq 'recon') { 'узнаёт внешний адрес компьютера — так вор паролей подписывает добычу страной и IP' } else { 'канал, куда воры паролей обычно отправляют украденное (бот Telegram, вебхук Discord, файлообменник)' })
         $detail = @(
             "Программа:  $($pinfo.Path)",
@@ -832,6 +1001,13 @@ function Invoke-CgMonitorPoll {
     if (((Get-Date) - $State.LastSweep).TotalSeconds -ge 60) {
         foreach ($r in (Invoke-CgCopySweep $State)) { $null = $out.Add($r) }
         $State.LastSweep = Get-Date
+        Save-CgRepeatMap
+    }
+
+    # уборка улик и журналов — раз в сутки, только у сторожа
+    if ($State.Persist -and ((Get-Date) - $State.HouseAt).TotalHours -ge 24) {
+        $State.HouseAt = Get-Date
+        Invoke-CgHousekeeping
     }
 
     foreach ($r in $out) {

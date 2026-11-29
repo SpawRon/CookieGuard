@@ -192,8 +192,12 @@ function Get-CgDebugProfile {
     param([string]$Cmd, [datetime]$Launched = (Get-Date))
     $udd = ''
     if ($Cmd -match '(?i)--user-data-dir[= ]"([^"]+)"') { $udd = $matches[1].TrimEnd('\') }
-    elseif ($Cmd -match '(?i)--user-data-dir[= ]([^"]+?)(\s--|$)') { $udd = $matches[1].TrimEnd('\') }
-    if ((-not $udd) -or ($udd -match '(?i)\\User Data$|\\Firefox\\Profiles')) {
+    # Без кавычек путь не содержит пробелов — иначе командная строка
+    # разрезала бы его сама. Прежнее «до следующего --» захватывало
+    # хвост: «...\prof about:blank» — такой папки нет, и запуск
+    # выглядел как профиль, который успели стереть.
+    elseif ($Cmd -match '(?i)--user-data-dir[= ]([^\s"]+)') { $udd = $matches[1].TrimEnd('\', '/') }
+    if ((-not $udd) -or ($udd -match '(?i)[\\/]User Data$|[\\/]Firefox[\\/]Profiles')) {
         return [PSCustomObject]@{ Kind = 'real'; Sev = 'CRIT'; Udd = $udd
             Title = 'БРАУЗЕР ЗАПУЩЕН С ОТЛАДОЧНЫМ ПОРТОМ НА ВАШЕМ ПРОФИЛЕ: {0}'; Why = '' }
     }
@@ -202,13 +206,15 @@ function Get-CgDebugProfile {
             Title = 'Браузер запущен с отладочным портом: {0}'
             Why = "Профиль отдельный ($udd), но папки уже нет — проверить, что в нём было, нельзя. Если это не вы — разберитесь." }
     }
-    $copied = @(); $before = @()
-    $files = @(Get-ChildItem -LiteralPath $udd -Recurse -File -Force -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -in @('Cookies', 'Login Data', 'Web Data', 'Local State') })
-    foreach ($f in $files) {
-        $rel = $f.FullName.Substring($udd.Length).TrimStart('\')
-        if ($f.LastWriteTime -lt $f.CreationTime.AddSeconds(-2)) { $copied += "$rel — изменён $($f.LastWriteTime.ToString('dd.MM HH:mm')), а создан $($f.CreationTime.ToString('dd.MM HH:mm:ss'))" }
-        elseif ($f.CreationTime -lt $Launched.AddSeconds(-2)) { $before += "$rel — лежал до запуска, создан $($f.CreationTime.ToString('dd.MM HH:mm:ss'))" }
+    $copied = @(Get-CgProfileCopyMarks $udd)
+    $before = @()
+    if (-not $copied.Count) {
+        $files = @(Get-ChildItem -LiteralPath $udd -Recurse -Depth 3 -File -Force -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -in @('Cookies', 'Login Data', 'Web Data', 'Local State') })
+        foreach ($f in $files) {
+            $rel = $f.FullName.Substring($udd.Length).TrimStart('\')
+            if ($f.CreationTime -lt $Launched.AddSeconds(-2)) { $before += "$rel — лежал до запуска, создан $($f.CreationTime.ToString('dd.MM HH:mm:ss'))" }
+        }
     }
     if ($copied.Count) {
         return [PSCustomObject]@{ Kind = 'copied'; Sev = 'CRIT'; Udd = $udd
@@ -216,8 +222,11 @@ function Get-CgDebugProfile {
             Why = "Профиль $udd похож на копию настоящего: файлы с данными скопированы, а не созданы браузером.`n" + (($copied | Select-Object -First 5 | ForEach-Object { '  ' + $_ }) -join "`n") +
                   "`nТак крадут cookie в обход шифрования: копируют профиль и просят браузер расшифровать его через порт." }
     }
+    # Профиль с прошлых запусков, но созданный самим браузером, а не
+    # скопированный: постоянный профиль автотестов. Заметка, и одна на
+    # профиль — дальше молчим (решает память повторов у вызывающего).
     if ($before.Count) {
-        return [PSCustomObject]@{ Kind = 'used'; Sev = 'WARN'; Udd = $udd
+        return [PSCustomObject]@{ Kind = 'used'; Sev = 'NOTE'; Udd = $udd
             Title = 'Браузер запущен с отладочным портом: {0}'
             Why = "Профиль отдельный ($udd), в нём уже есть данные с прошлых запусков:`n" + (($before | Select-Object -First 5 | ForEach-Object { '  ' + $_ }) -join "`n") +
                   "`nТак работают автотесты с постоянным профилем. Если это не вы — разберитесь." }
@@ -225,6 +234,59 @@ function Get-CgDebugProfile {
     return [PSCustomObject]@{ Kind = 'fresh'; Sev = 'NOTE'; Udd = $udd
         Title = 'Браузер с отладочным портом на пустом профиле: {0}'
         Why = "Профиль новый и пустой ($udd): браузер создал его сам при запуске, ваших cookie и паролей там нет. Так работают автотесты, Playwright и рендер страниц в картинки." }
+}
+
+# Отладочный порт, о котором не надо будить:
+#  - пустой профиль, который браузер создал сам при запуске, — только
+#    счётчик на плитке агента (за ноябрь таких было 6 900 строк в
+#    летописи, и среди них терялись настоящие тревоги);
+#  - постоянный профиль автотестов — одна заметка на профиль в месяц.
+function Test-CgDebugQuiet {
+    param($State, $Dp, [string]$Cmd)
+    if ($Dp.Kind -eq 'fresh') {
+        if ($State.PSObject.Properties['DebugFresh']) { $State.DebugFresh++ }
+        return $true
+    }
+    if ($Dp.Kind -eq 'used') { return (Test-CgRepeat ('dbg|' + "$($Dp.Udd)") 'NOTE' 30) }
+    return $false
+}
+
+# Корень профиля браузера (папка с Local State) для файла внутри него:
+# ...\User Data\Default\Login Data → ...\User Data. Не дальше двух
+# ступеней вверх: Default\ и Default\Network\.
+function Get-CgProfileRoot {
+    param([string]$File)
+    $d = Split-Path -Parent $File
+    for ($i = 0; $i -lt 3 -and $d; $i++) {
+        if (Test-Path -LiteralPath (Join-Path $d 'Local State') -PathType Leaf) { return $d }
+        $d = Split-Path -Parent $d
+    }
+    return ''
+}
+
+# Признаки того, что профиль скопирован, а не создан браузером.
+# Содержимое не читаем — только время и размер:
+#  - время записи раньше времени создания: копия уносит время записи
+#    оригинала, а время создания у неё новое;
+#  - файл старше своей папки профиля: копия с сохранёнными временами
+#    (robocopy /COPY:DAT) несёт и старое время создания, а папку под
+#    неё завели только что.
+function Get-CgProfileCopyMarks {
+    param([string]$Udd)
+    $out = @()
+    $root = $null
+    try { $root = Get-Item -LiteralPath $Udd -Force -ErrorAction Stop } catch { return $out }
+    $files = @(Get-ChildItem -LiteralPath $Udd -Recurse -Depth 3 -File -Force -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -in @('Cookies', 'Login Data', 'Web Data', 'Local State') })
+    foreach ($f in $files) {
+        $rel = $f.FullName.Substring($Udd.Length).TrimStart('\')
+        if ($f.LastWriteTime -lt $f.CreationTime.AddSeconds(-2)) {
+            $out += "$rel — изменён $($f.LastWriteTime.ToString('dd.MM HH:mm')), а создан $($f.CreationTime.ToString('dd.MM HH:mm:ss'))"
+        } elseif ($f.CreationTime -lt $root.CreationTime.AddMinutes(-1)) {
+            $out += "$rel — создан $($f.CreationTime.ToString('dd.MM HH:mm')), раньше своей папки ($($root.CreationTime.ToString('dd.MM HH:mm')))"
+        }
+    }
+    return $out
 }
 
 function Resolve-CgProcCreateEvent {
@@ -249,10 +311,12 @@ function Resolve-CgProcCreateEvent {
         if ($cmd -match '(?i)\s--type=') { return $null }
         $agent = 'debug'
         $dp = Get-CgDebugProfile $cmd $Ev.TimeCreated
+        if ($procId) { $State.Seen["dbgpid|$procId"] = $true }
+        $quiet = Test-CgDebugQuiet $State $dp $cmd
+        if ($quiet) { return $null }
         $sev = $dp.Sev; $title = ($dp.Title -f $name)
         $why = 'Через отладочный порт программа просит браузер отдать все cookie уже расшифрованными — сам файл при этом не открывают, и аудит файла этого не видит. Так обходят защиту cookie в Chrome 127+.' +
                $(if ($dp.Why) { "`n" + $dp.Why } else { '' })
-        if ($procId) { $State.Seen["dbgpid|$procId"] = $true }
     }
     # теневые копии и копирование занятых файлов
     elseif ($cmd -match '(?i)esentutl(\.exe)?["\s].*(/vss|/y\s)' -or $cmd -match '(?i)HarddiskVolumeShadowCopy|\\\\\.\\PhysicalDrive|\\\\\?\\GLOBALROOT') {
@@ -277,7 +341,14 @@ function Resolve-CgProcCreateEvent {
         $title = 'Браузер закрывают из командной строки'
         $why = 'Воры паролей закрывают браузер, чтобы он отпустил базу cookie. Если закрывали вы — это ничего.'
     }
-    elseif ($cmd -match '(?i)CryptUnprotectData|Security\.Cryptography\.ProtectedData') {
+    # DPAPI. Имя сборки в пути к файлу — не вызов: служба .NET (ngen.exe
+    # из ngentask.exe) пересобирает и удаляет образ
+    # System.Security.Cryptography.ProtectedData.ni.dll после каждого
+    # обновления Windows, и это звенело как кража ключа. Пути к .dll
+    # из команды убираем, а инструменты обслуживания .NET из папки
+    # Windows не трогаем вовсе.
+    elseif (-not ($img -match '(?i)^[a-z]:\\windows\\microsoft\.net\\framework(64)?\\v[\d.]+\\(ngen|ngentask|mscorsvw)\.exe$') -and
+            (($cmd -replace '(?i)"[^"]*\.dll"|[^\s"]+\.dll\b', '') -match '(?i)CryptUnprotectData|Security\.Cryptography\.ProtectedData')) {
         $agent = 'key'; $sev = 'WARN'
         $title = 'Расшифровка данных DPAPI из командной строки: {0}' -f $name
         $why = 'DPAPI хранит ключ, которым зашифрованы cookie и пароли браузера. Вызывать его из командной строки обычным программам незачем.'
@@ -303,7 +374,10 @@ function Resolve-CgProcCreateEvent {
         '',
         $why
     ) -join "`n"
-    $null = Save-CgEvidence 'agent' ([PSCustomObject]@{ Time = (Get-Date).ToString('o'); Agent = $agent; Image = $img; Parent = $parent; CommandLine = $cmd })
+    # улики — только к тревогам; заметке они не нужны
+    if ($sev -in @('CRIT', 'WARN')) {
+        $null = Save-CgEvidence 'agent' ([PSCustomObject]@{ Time = (Get-Date).ToString('o'); Agent = $agent; Image = $img; Parent = $parent; CommandLine = $cmd })
+    }
     return New-CgEvent $sev 'Агент' $title $detail $name $img $procId
 }
 
@@ -335,13 +409,16 @@ function Invoke-CgDebugPortCheck {
         if ($cmd) {
             $started = Get-Date; try { $started = $p.StartTime } catch { }
             $dp = Get-CgDebugProfile $cmd $started
+            if (Test-CgDebugQuiet $State $dp $cmd) { continue }
             $sev = $dp.Sev; $why = "`n" + $dp.Why
             if ($dp.Kind -ne 'gone') { $title = ($dp.Title -f $n) + " (порт $($l.LocalPort))" }
         }
         $out += New-CgEvent $sev 'Агент' $title (
             "Программа: $path`nPID: $($p.Id)`nАдрес: $($l.LocalAddress):$($l.LocalPort)`nКоманда: $cmd`n`nОбычный браузер портов не открывает. Открытый порт у браузера — это отладка: через неё можно забрать все cookie, не трогая файл.$why") $n $path $p.Id
     }
-    Set-CgAgentTick $State 'debug' $true ('портов браузеров: ' + @($out).Count)
+    $fresh = 0
+    if ($State.PSObject.Properties['DebugFresh']) { $fresh = [int]$State.DebugFresh }
+    Set-CgAgentTick $State 'debug' $true ('портов браузеров: {0}, пустых профилей автотестов: {1}' -f @($out).Count, $fresh)
     return $out
 }
 
