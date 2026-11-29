@@ -43,6 +43,8 @@ $ErrorActionPreference = 'SilentlyContinue'
 
 function Get-CgTrustPath { Join-Path (Get-CgDir 'state') 'trusted.json' }
 
+$script:CgTrustSaveFail = 'Список доверенных не сохранился: без прав администратора папка данных CookieGuard открыта только для чтения. Запустите CookieGuard от имени администратора и повторите.'
+
 function Get-CgTrustList {
     $p = Get-CgTrustPath
     if (-not (Test-Path -LiteralPath $p)) { return @() }
@@ -151,6 +153,10 @@ function ConvertTo-CgTrustEntry {
         ParentKey   = "$($Raw.ParentKey)"
         ParentLabel = "$($Raw.ParentLabel)"
         Pattern     = "$($Raw.Pattern)"
+        # запись автозапуска: где прописана, её команда и файлы отпечатка
+        Where       = "$($Raw.Where)"
+        Command     = "$($Raw.Command)"
+        Files       = @($Raw.Files | Where-Object { $null -ne $_ })
         Label  = "$($Raw.Label)"
         Note   = "$($Raw.Note)"
         Added  = "$($Raw.Added)"
@@ -391,6 +397,140 @@ function Test-CgTrusted {
     return $m[("$Type|$Key").ToLowerInvariant()]
 }
 
+# ------------------------------------------------------------
+#  Доверие к записи автозапуска
+#
+#  У записи автозапуска нет своего файла: задача «Temp Sweep» — это
+#  powershell.exe и строка аргументов. Окно предлагало доверять
+#  файлу из записи, то есть самому powershell.exe, — и такое доверие
+#  глушило бы любую задачу на PowerShell и любой его запуск в
+#  мониторе. Поэтому доверяем самой записи: где она прописана, её
+#  команде и отпечаткам файлов, названных в команде. Поменяют
+#  скрипт, команду или подложат другую программу — запись снова
+#  станет находкой, и в подробностях будет сказано, что изменилось.
+# ------------------------------------------------------------
+$script:CgAutorunKinds = @('Реестр', 'Папка автозагрузки', 'Задача', 'Служба')
+
+# Где запись и что она запускает — и для строки раздела «Автозапуск»,
+# и для находки из него. Всё прочее не запись автозапуска.
+function Get-CgAutorunRef {
+    param($Row)
+    if (-not $Row) { return $null }
+    if ($Row.PSObject.Properties['Target'] -and $Row.Target -and "$($Row.Target.Kind)" -in @('runvalue', 'runfile', 'task', 'service')) {
+        $t = $Row.Target
+        if (-not $t.PSObject.Properties['Source'] -or -not $t.Source) { return $null }
+        return [PSCustomObject]@{ Source = "$($t.Source)"; Name = "$($t.Name)"; Command = "$($t.Command)"; Exe = "$($t.File)" }
+    }
+    if ($Row.PSObject.Properties['Command'] -and $Row.PSObject.Properties['Source'] -and $Row.PSObject.Properties['Kind'] -and
+        $script:CgAutorunKinds -contains "$($Row.Kind)" -and $Row.Source) {
+        return [PSCustomObject]@{ Source = "$($Row.Source)"; Name = "$($Row.Name)"; Command = "$($Row.Command)"; Exe = "$($Row.Path)" }
+    }
+    return $null
+}
+
+function Get-CgAutorunCommandNorm {
+    param([string]$Command)
+    return (($Command -replace '\s+', ' ').Trim())
+}
+
+# Отпечаток записи: команда и каждый файл, который в ней назван.
+# Программа с действующей подписью узнаётся по подписи и пути, чтобы
+# обновление Windows не превращало powershell.exe в «другой файл»;
+# скрипт и неподписанная программа — по SHA256 содержимого.
+function Get-CgAutorunPrint {
+    param([string]$Command, [string]$Exe)
+    $cands = New-Object System.Collections.Generic.List[string]
+    if ($Exe) { $cands.Add($Exe) }
+    foreach ($m in [regex]::Matches($Command, '"([^"]+)"')) { $cands.Add($m.Groups[1].Value) }
+    foreach ($m in [regex]::Matches($Command, '(?i)(?<![\w"])((?:[a-z]:|%[^%\s"]+%)\\[^\s",]+)')) { $cands.Add($m.Groups[1].Value) }
+
+    $exeKey = (Get-CgNormPath $Exe).ToLowerInvariant()
+    $seen = @{}
+    $files = @()
+    foreach ($c in $cands) {
+        $p = Get-CgNormPath ([Environment]::ExpandEnvironmentVariables("$c".Trim()))
+        if (-not $p) { continue }
+        $k = $p.ToLowerInvariant()
+        if ($seen.ContainsKey($k)) { continue }
+        $seen[$k] = $true
+        $isExe = ($k -eq $exeKey)
+        if (-not (Test-Path -LiteralPath $p -PathType Leaf)) {
+            # пропавшая программа записи — тоже часть отпечатка: появится
+            # файл на её месте, и запись перестанет совпадать
+            if ($isExe) { $files += [PSCustomObject]@{ Path = $p; Print = 'missing'; Signer = '' } }
+            continue
+        }
+        $print = ''; $signer = ''
+        if ($isExe) {
+            $sig = Get-CgSignature $p
+            if ($sig -and $sig.Valid -and $sig.Signer) { $signer = "$($sig.Signer)"; $print = "sig:$signer" }
+        }
+        if (-not $print) {
+            $h = Get-CgHash $p
+            if (-not $h) { $h = 'unreadable' }
+            $print = "sha:$h"
+        }
+        $files += [PSCustomObject]@{ Path = $p; Print = $print; Signer = $signer }
+        if ($files.Count -ge 8) { break }
+    }
+
+    $lines = @('cmd=' + (Get-CgAutorunCommandNorm $Command).ToLowerInvariant())
+    foreach ($f in $files) { $lines += ('{0}|{1}' -f $f.Path.ToLowerInvariant(), $f.Print) }
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $h = -join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($lines -join "`n")) | ForEach-Object { $_.ToString('x2') })
+    return [PSCustomObject]@{ Hash = $h; Files = @($files) }
+}
+
+# Файлы отпечатка словами: «powershell.exe (подпись Microsoft Windows),
+# sweep-temp.ps1 (отпечаток 3F2A9C10…)».
+function Get-CgAutorunFilesText {
+    param($Files)
+    $out = @()
+    foreach ($f in @($Files)) {
+        if (-not $f) { continue }
+        $leaf = Split-Path -Leaf "$($f.Path)"
+        $pr = "$($f.Print)"
+        if ($pr -eq 'missing') { $out += ('{0} (нет на диске)' -f $leaf) }
+        elseif ($pr.StartsWith('sig:')) { $out += ('{0} (подпись {1})' -f $leaf, $pr.Substring(4)) }
+        else { $out += ('{0} (отпечаток {1}…)' -f $leaf, $pr.Substring(4, [Math]::Min(8, [Math]::Max(0, $pr.Length - 4)))) }
+    }
+    if (-not $out) { return 'файлов в команде нет' }
+    return ($out -join ', ')
+}
+
+# $null — записи никто не доверял; Ok — доверие действует; иначе в Why
+# сказано, что изменилось с тех пор, как ей доверились.
+function Test-CgAutorunTrust {
+    param($Ref)
+    if (-not $Ref -or -not $Ref.Name) { return $null }
+    $where = "$($Ref.Source)|$($Ref.Name)"
+    $rules = @(Get-CgTrustRules | Where-Object { $_.Type -eq 'autorun' -and $_.Where -eq $where })
+    if (-not $rules.Count) { return $null }
+
+    $cmd = Get-CgAutorunCommandNorm $Ref.Command
+    $r = $rules | Where-Object { (Get-CgAutorunCommandNorm $_.Command) -eq $cmd } | Select-Object -First 1
+    if (-not $r) {
+        return [PSCustomObject]@{ Ok = $false; Entry = $rules[0]; Why = ('изменилась команда, была: {0}' -f $rules[0].Command) }
+    }
+
+    $p = Get-CgAutorunPrint $Ref.Command $Ref.Exe
+    if ($p.Hash -eq $r.Hash) { return [PSCustomObject]@{ Ok = $true; Entry = $r; Why = '' } }
+
+    $was = @{}
+    foreach ($f in @($r.Files)) { if ($f -and $f.Path) { $was["$($f.Path)".ToLowerInvariant()] = "$($f.Print)" } }
+    $why = @()
+    foreach ($f in $p.Files) {
+        $k = $f.Path.ToLowerInvariant()
+        $leaf = Split-Path -Leaf $f.Path
+        if (-not $was.ContainsKey($k)) { $why += ('в команде новый файл {0}' -f $leaf) }
+        elseif ($was[$k] -ne $f.Print) { $why += ('изменился файл {0}' -f $leaf) }
+        $was.Remove($k)
+    }
+    foreach ($k in @($was.Keys)) { $why += ('пропал файл {0}' -f (Split-Path -Leaf $k)) }
+    if (-not $why) { $why = @('изменились файлы записи') }
+    return [PSCustomObject]@{ Ok = $false; Entry = $r; Why = ($why -join ', ') }
+}
+
 # Ключ доверия для файла: отпечаток, если он есть, иначе путь.
 # Оставлен для совместимости со старыми местами вызова.
 function Get-CgTrustKeyForFile {
@@ -558,7 +698,7 @@ function Get-CgTrustOptions {
 # ------------------------------------------------------------
 function Add-CgTrust {
     param(
-        [ValidateSet('file', 'extension', 'finding', 'cert')] [string]$Type,
+        [ValidateSet('file', 'extension', 'finding', 'cert', 'autorun')] [string]$Type,
         [string]$Key = '',
         [string]$Label = '',
         [string]$Note = '',
@@ -570,7 +710,10 @@ function Add-CgTrust {
         [string]$ParentPath = '',
         [string]$ParentName = '',
         [string]$Pattern = '',
-        [switch]$AnyChild
+        [switch]$AnyChild,
+        [string]$Where = '',
+        [string]$Command = '',
+        $Files = @()
     )
 
     $ParentKind = ''
@@ -654,6 +797,27 @@ function Add-CgTrust {
             Note   = $Note
             Added  = (Get-Date).ToString('o')
         }
+    } elseif ($Type -eq 'autorun') {
+        if (-not $Where -or -not $Hash) { return [PSCustomObject]@{ Ok = $false; Message = 'Нечего доверять: не удалось снять отпечаток записи автозапуска' } }
+        $Command = Get-CgAutorunCommandNorm $Command
+        $Key = "$Where|$Command"
+        if (-not $Label) { $Label = $Where }
+        $entry = [PSCustomObject]@{
+            Type    = 'autorun'
+            Scope   = ''
+            Key     = $Key
+            Hash    = $Hash
+            Path    = ''
+            Folder  = ''
+            Name    = ''
+            Signer  = ''
+            Where   = $Where
+            Command = $Command
+            Files   = @($Files | ForEach-Object { [PSCustomObject]@{ Path = "$($_.Path)"; Print = "$($_.Print)"; Signer = "$($_.Signer)" } })
+            Label   = $Label
+            Note    = $Note
+            Added   = (Get-Date).ToString('o')
+        }
     } else {
         if (-not $Key) { return [PSCustomObject]@{ Ok = $false; Message = 'Нечего доверять: нет ключа' } }
         if (-not $Label) { $Label = $Key }
@@ -674,7 +838,10 @@ function Add-CgTrust {
 
     $list = @(Get-CgTrustList | Where-Object { -not ($_.Type -eq $entry.Type -and "$($_.Key)" -eq "$($entry.Key)") })
     $list += $entry
-    $null = Save-CgTrustList $list
+    # Без прав администратора папка данных только для чтения. Раньше
+    # итог записи терялся, окно писало «Добавлено», а доверие исчезало
+    # при первом же перечитывании списка.
+    if (-not (Save-CgTrustList $list)) { return [PSCustomObject]@{ Ok = $false; Message = $script:CgTrustSaveFail } }
     Write-CgLog 'INFO' ("Доверено ($($entry.Type)/$($entry.Scope)): $($entry.Label) [$($entry.Key)] $Note")
     return [PSCustomObject]@{ Ok = $true; Message = "Добавлено в доверенные: $($entry.Label)"; Entry = $entry }
 }
@@ -682,7 +849,7 @@ function Add-CgTrust {
 function Remove-CgTrust {
     param([string]$Type, [string]$Key)
     $list = @(Get-CgTrustList | Where-Object { -not ($_.Type -eq $Type -and "$($_.Key)" -eq "$Key") })
-    $null = Save-CgTrustList $list
+    if (-not (Save-CgTrustList $list)) { return [PSCustomObject]@{ Ok = $false; Message = $script:CgTrustSaveFail } }
     Write-CgLog 'INFO' ("Доверие снято ($Type): $Key")
     return [PSCustomObject]@{ Ok = $true; Message = 'Доверие снято' }
 }
@@ -694,6 +861,7 @@ function Get-CgTrustScopeText {
             'extension' { return 'Расширение браузера' }
             'cert'      { return 'Корневой сертификат' }
             'finding'   { return 'Находка' }
+            'autorun'   { return 'Запись автозапуска' }
             default     { return "$($Entry.Type)" }
         }
     }
@@ -723,6 +891,7 @@ function Get-CgTrustView {
             default     { if ($t.Hash) { "файл с отпечатком $($t.Hash.Substring(0, [Math]::Min(16, $t.Hash.Length)))…" } else { $t.Path } }
         }
         if ($t.Type -ne 'file') { $covers = $t.Key }
+        if ($t.Type -eq 'autorun') { $covers = "$($t.Command) — $(Get-CgAutorunFilesText $t.Files)" }
 
         $out += [PSCustomObject]@{
             Severity = 'OK'; Type = $t.Type; Scope = $t.Scope; Kind = $kindText
@@ -730,12 +899,12 @@ function Get-CgTrustView {
             Covers = $covers
             Title = $t.Label; Path = $t.Path; Hash = $t.Hash; Query = $t.Label
             Detail = "Что доверено: $($t.Label)`nОбласть: $kindText`nДействует на: $covers`nПричина: $($t.Note)`nДобавлено: $added`n`n" +
-                     $(switch ($t.Scope) {
+                     $(if ($t.Type -eq 'autorun') { 'Доверие привязано к месту записи, её команде и отпечаткам файлов из команды. Поменяют скрипт, команду или программу — запись снова попадёт в находки, и в подробностях будет сказано, что изменилось.' } else { switch ($t.Scope) {
                          'program'   { 'Доверие держится на действующей подписи издателя. Подпись отвалится или файл подменят — доверие перестанет действовать само, даже если имя файла совпадает.' }
                          'publisher' { 'Доверие держится на действующей подписи издателя и охватывает все его программы.' }
                          'folder'    { 'ВНИМАНИЕ: доверие получит и то, что в эту папку положат потом. Снимите его, если папка перестала быть вашей.' }
                          default     { 'Доверие привязано к отпечатку файла. Файл подменят — отпечаток изменится, доверие перестанет действовать само.' }
-                     })
+                     } })
         }
     }
     return @($out | Sort-Object Kind, Name)
@@ -752,7 +921,17 @@ function Set-CgTrustOnFindings {
         # к тем же находкам после каждого «Доверять»
         if ("$($f.Title)".EndsWith('  — доверено вами')) { $out += $f; continue }
         $t = $null
-        if ($f.Path -or $f.Hash) {
+        # Находка автозапуска сверяется со своим доверием. Доверие к файлу
+        # из записи годится, только если это не интерпретатор: «доверять
+        # powershell.exe» не значит доверять каждому скрипту на нём.
+        $ar = Get-CgAutorunRef $f
+        $interp = $false
+        if ($ar) {
+            $at = Test-CgAutorunTrust $ar
+            if ($at -and $at.Ok) { $t = $at.Entry }
+            if ($ar.Exe) { $interp = ($script:CgInterpreters -contains (Split-Path -Leaf $ar.Exe).ToLowerInvariant()) }
+        }
+        if (-not $t -and -not $interp -and ($f.Path -or $f.Hash)) {
             $pp = ''; $pn = ''; $anc = @()
             if ($f.PSObject.Properties['ParentPath']) { $pp = [string]$f.ParentPath }
             if ($f.PSObject.Properties['ParentName']) { $pn = [string]$f.ParentName }

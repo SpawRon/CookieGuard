@@ -2217,3 +2217,23 @@ AppData — место, куда любая программа пишет без
 Имя события для просьб окна ({0}) заняла чужая программа	The name of the window request event ({0}) was taken by another program
 Сторож его не взял: просьбы «Починить» без прав администратора отключены, окно будет просить права. Защита при этом работает как обычно. Чтобы найти, кто держит имя, поможет Process Explorer (поиск по «CookieGuard.HealNow»).	The guard did not take it: “Fix” requests without administrator rights are off, and the window will ask for rights. Protection itself works as usual. Process Explorer (search for “CookieGuard.HealNow”) shows who holds the name.
 Это рабочая копия репозитория (в папке есть .git). Обновление из архива переписало бы ваши правки — обновляйте её через git.	This is a working copy of the repository (the folder has .git). Updating from the archive would overwrite your changes — update it with git.
+Запись автозапуска	Autostart entry
+где: {0}	where: {0}
+команда: {0}	command: {0}
+файлы: {0}	files: {0}
+{0} (нет на диске)	{0} (not on disk)
+{0} (подпись {1})	{0} (signed by {1})
+{0} (отпечаток {1}…)	{0} (hash {1}…)
+файлов в команде нет	the command names no files
+изменилась команда, была: {0}	the command changed, it was: {0}
+в команде новый файл {0}	the command names a new file {0}
+изменился файл {0}	the file {0} changed
+пропал файл {0}	the file {0} is gone
+изменились файлы записи	the entry's files changed
+вы доверяли этой записи, но с тех пор {0}	you trusted this entry, but since then {0}
+моя запись, знаю, что она делает	my own entry, I know what it does
+Запись перестанет попадать в находки, пока остаётся такой же:	The entry will stop appearing in findings as long as it stays the same:
+Поменяют скрипт, команду или программу — CookieGuard спросит снова и скажет, что изменилось.	If the script, the command or the program changes, CookieGuard will ask again and say what changed.
+Доверие привязано к месту записи, её команде и отпечаткам файлов из команды. Поменяют скрипт, команду или программу — запись снова попадёт в находки, и в подробностях будет сказано, что изменилось.	Trust is tied to where the entry lives, its command and the hashes of the files the command names. If the script, the command or the program changes, the entry becomes a finding again, and the details say what changed.
+Нечего доверять: не удалось снять отпечаток записи автозапуска	Nothing to trust: could not take the autostart entry's fingerprint
+Список доверенных не сохранился: без прав администратора папка данных CookieGuard открыта только для чтения. Запустите CookieGuard от имени администратора и повторите.	The trusted list was not saved: without administrator rights the CookieGuard data folder is read-only. Run CookieGuard as administrator and try again.

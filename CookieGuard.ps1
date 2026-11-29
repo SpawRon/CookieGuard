@@ -920,6 +920,17 @@ function Update-CgAfterTrust {
         }
         Show-Exts
     }
+    if ($app.Autoruns.Count) {
+        foreach ($a in $app.Autoruns) {
+            if ($a.Severity -in @('OK', 'INFO')) { continue }
+            $at = Test-CgAutorunTrust (Get-CgAutorunRef $a)
+            if ($at -and $at.Ok) {
+                $a.Severity = 'OK'; $a.Order = 4
+                $a.Notes = 'ДОВЕРЕНО ВАМИ' + $(if ($at.Entry.Note) { ": $($at.Entry.Note)" } else { '' })
+            }
+        }
+        Show-Autoruns
+    }
     if ($app.Runs.Count) {
         foreach ($r in $app.Runs) {
             if ($r.Severity -in @('OK', 'INFO')) { continue }

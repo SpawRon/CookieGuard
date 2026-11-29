@@ -568,11 +568,24 @@ function Get-CgAutorunList {
             $notes = @("это сам CookieGuard: $own")
         }
 
+        # Запись, которой вы доверились: то же место, та же команда, те же
+        # файлы. Изменилось хоть что-то — тревога остаётся, а в причинах
+        # сказано, что именно изменилось с тех пор.
+        if ($sev -ne 'INFO' -and (Get-Command Test-CgAutorunTrust -ErrorAction SilentlyContinue)) {
+            $at = Test-CgAutorunTrust ([PSCustomObject]@{ Source = $Source; Name = $Name; Command = $Command; Exe = $exe })
+            if ($at -and $at.Ok) {
+                $sev = 'OK'
+                $notes = @('ДОВЕРЕНО ВАМИ' + $(if ($at.Entry.Note) { ": $($at.Entry.Note)" } else { '' })) + @($notes)
+            } elseif ($at) {
+                $notes += "вы доверяли этой записи, но с тех пор $($at.Why)"
+            }
+        }
+
         $sigTxt = 'нет данных'
         if ($sig) { $sigTxt = ($sig.Status + ' ' + $sig.Signer).Trim() }
 
         $null = $list.Add([PSCustomObject]@{
-            Severity = $sev; Order = @{ 'CRIT' = 0; 'WARN' = 1; 'NOTE' = 2; 'INFO' = 3 }[$sev]
+            Severity = $sev; Order = @{ 'CRIT' = 0; 'WARN' = 1; 'NOTE' = 2; 'INFO' = 3; 'OK' = 4 }[$sev]
             Kind = $Kind; Name = $Name; Command = $Command; Path = $exe
             Source = $Source; Signature = $sigTxt
             Notes = ($notes -join '; ')
@@ -633,10 +646,10 @@ function Get-CgAutorunFindings {
         # Run и задача планировщика убираются совершенно по-разному.
         $tg = $null
         switch ($a.Kind) {
-            'Реестр'             { $tg = [PSCustomObject]@{ Kind = 'runvalue'; Path = $a.Source;  Name = $a.Name; Command = $a.Command; File = $a.Path } }
-            'Папка автозагрузки' { $tg = [PSCustomObject]@{ Kind = 'runfile';  Path = $a.Command; Name = $a.Name; Command = $a.Command; File = $a.Path } }
-            'Задача'             { $tg = [PSCustomObject]@{ Kind = 'task';     Path = $a.Name;    Name = $a.Name; Command = $a.Command; File = $a.Path } }
-            'Служба'             { $tg = [PSCustomObject]@{ Kind = 'service';  Path = $a.Name;    Name = $a.Name; Command = $a.Command; File = $a.Path } }
+            'Реестр'             { $tg = [PSCustomObject]@{ Kind = 'runvalue'; Source = $a.Source; Path = $a.Source;  Name = $a.Name; Command = $a.Command; File = $a.Path } }
+            'Папка автозагрузки' { $tg = [PSCustomObject]@{ Kind = 'runfile'; Source = $a.Source;  Path = $a.Command; Name = $a.Name; Command = $a.Command; File = $a.Path } }
+            'Задача'             { $tg = [PSCustomObject]@{ Kind = 'task'; Source = $a.Source;     Path = $a.Name;    Name = $a.Name; Command = $a.Command; File = $a.Path } }
+            'Служба'             { $tg = [PSCustomObject]@{ Kind = 'service'; Source = $a.Source;  Path = $a.Name;    Name = $a.Name; Command = $a.Command; File = $a.Path } }
         }
         $f += New-CgFinding $a.Severity 'Автозапуск' ('[{0}] {1}' -f $a.Kind, $a.Name) $a.Detail $a.Path -Target $tg
     }

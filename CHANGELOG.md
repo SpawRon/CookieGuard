@@ -1,5 +1,27 @@
 # Changelog
 
+## 3.3.1 — 2026-11-29
+
+### Trust for autostart entries
+- **"Trust" on an autostart entry trusts the entry, not powershell.exe.** A scheduled task such
+  as `\Temp Sweep` is `powershell.exe -WindowStyle Hidden -File script.ps1`, and it was CRITICAL
+  on every scan with no way to say "I know this one". "Trust" offered the file from the entry,
+  that is powershell.exe itself, which would have silenced every PowerShell task and every
+  PowerShell launch in the monitor.
+- The trust is tied to where the entry lives (task, Run value, startup folder, service), its
+  exact command and a fingerprint of every file the command names: a signed program by signature
+  and path (a Windows update does not break it), a script or unsigned program by SHA256.
+- If the script, the command or the program changes, the entry is a finding again, and its
+  details say what changed: "you trusted this entry, but since then the file sweep-temp.ps1
+  changed".
+- A trusted entry shows as OK in "Autostart" and leaves "Findings". Earlier file trust in
+  `powershell.exe` and other interpreters no longer covers autostart entries.
+
+### Trust that is saved, or says it was not
+- Without administrator rights the data folder is read-only, and "Trust" or "Remove trust"
+  reported success while saving nothing: the trust vanished on the next reread. Now the window
+  says the list was not saved and why.
+
 ## 3.3.0 — 2026-11-28
 
 ### The window sees what the guard sees
