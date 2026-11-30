@@ -412,5 +412,40 @@ Add-CgStage $ld2.Load 'net' 300; Add-CgStage $ld2.Load 'agent:inject' 9000; Add-
 $lp2 = Pop-CgLoad $ld2
 Check 'stages: max per stage, slowest first' ((@($lp2.Stages.Keys)[0] -eq 'agent:inject') -and $lp2.Stages['net'] -eq 300) (($lp2.Stages.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ' ')
 
+'--- event log read from a bookmark, not by number (3.4.2)'
+$sys = @(Get-WinEvent -LogName System -MaxEvents 30 -ErrorAction SilentlyContinue)
+if ($sys.Count -ge 30) {
+    $from = $sys[-1]
+    $want = @($sys[0..28] | ForEach-Object { [int64]$_.RecordId } | Sort-Object)
+    $bs = [PSCustomObject]@{ EvBookmark = $from.Bookmark; LastRecordId = [int64]$from.RecordId }
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $got = @((Read-CgSecurityEvents $bs 500 'System' 'EventID>=0') | ForEach-Object { [int64]$_.RecordId })
+    $msB = $sw.ElapsedMilliseconds
+    Check 'bookmark: the newer events, oldest first' ((($got | Select-Object -First 29) -join ',') -eq ($want -join ',')) "$($got.Count) got, first $($got[0]) want $($want[0])"
+    $ns2 = [PSCustomObject]@{ EvBookmark = $null; LastRecordId = [int64]$from.RecordId }
+    $sw.Restart()
+    $got2 = @((Read-CgSecurityEvents $ns2 500 'System' 'EventID>=0') | ForEach-Object { [int64]$_.RecordId })
+    $msN = $sw.ElapsedMilliseconds
+    Check 'no bookmark: same events by number' ((($got2 | Select-Object -First 29) -join ',') -eq ($want -join ',')) "$($got2.Count)"
+    "  info bookmark $msB ms, by number $msN ms (System log)"
+    $cap = Read-CgSecurityEvents $bs 5 'System' 'EventID>=0'   # список одним объектом, как в опросе
+    Check 'max respected' ($cap.Count -eq 5) "$($cap.Count)"
+    Check 'poll unwraps the list into events' (@($cap)[0].RecordId -gt 0)
+} else { '  skip: System log has fewer than 30 events' }
+
+'--- copy sweep walks names, not objects (3.4.2)'
+$cs = Join-Path $work 'cs'
+foreach ($p in 'a', 'a\b', 'a\b\c', 'a\b\c\d') { New-Item -ItemType Directory -Force (Join-Path $cs $p) | Out-Null }
+# глубина 2 — как прежний Get-ChildItem -Depth 2: файлы в a\b да, в a\b\c уже нет
+foreach ($p in 'Cookies', 'a\Login Data', 'a\b\cookies.sqlite', 'a\b\c\Login Data', 'a\b\c\d\Cookies', 'a\notes.txt', 'a\b\Old Cookies') { [IO.File]::WriteAllText((Join-Path $cs $p), 'x') }
+$oldDb = Join-Path $cs 'a\b\key4.db'; [IO.File]::WriteAllText($oldDb, 'x'); [IO.File]::SetLastWriteTime($oldDb, (Get-Date).AddHours(-1))
+$jn = Join-Path $cs 'a\link'; $null = cmd /c mklink /J "$jn" "$(Join-Path $cs 'a\b\c\d')" 2>&1
+$acc = New-Object System.Collections.Generic.List[string]
+$ns = @{}; foreach ($n in 'cookies', 'login data', 'cookies.sqlite', 'logins.json', 'key4.db') { $ns[$n] = $true }
+Find-CgRecentFiles $cs 2 (Get-Date).AddMinutes(-5) $ns $acc
+$rel = @($acc | ForEach-Object { $_.Substring($cs.Length + 1) } | Sort-Object)
+Check 'sweep: names at depth 0..2 found, deeper and old ones not' (($rel -join '|') -eq 'a\b\cookies.sqlite|a\Login Data|Cookies') ($rel -join '|')
+Check 'sweep: junction not followed' (-not @($rel | Where-Object { $_ -like 'a\link*' }).Count)
+
 "`nfailures: $fail"
 exit $fail

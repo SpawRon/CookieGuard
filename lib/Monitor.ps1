@@ -39,9 +39,10 @@ function Update-CgMonitorTargets {
 function New-CgMonitorState {
     param([switch]$Persist)
     $lastRecordId = 0
+    $bookmark = $null
     try {
         $last = Get-WinEvent -LogName Security -MaxEvents 1 -ErrorAction Stop
-        if ($last) { $lastRecordId = [int64]$last.RecordId }
+        if ($last) { $lastRecordId = [int64]$last.RecordId; $bookmark = $last.Bookmark }
     } catch { }
 
     $knownPids = @{}
@@ -86,6 +87,7 @@ function New-CgMonitorState {
         InjectSeen   = @{}
         ShadowIds    = $null
         LastRecordId = $lastRecordId
+        EvBookmark   = $bookmark
         KnownPids    = $knownPids
         Seen         = @{}
         LastSweep    = Get-Date
@@ -118,6 +120,47 @@ function New-CgMonitorState {
 # так из окна видно, успевает ли он, а не только жив ли.
 function New-CgLoad {
     [PSCustomObject]@{ Since = Get-Date; Passes = 0; TotalMs = 0; MaxMs = 0; EvAccess = 0; EvProc = 0; NewProcs = 0; Behind = 0; LagSec = 0; Stages = @{} }
+}
+
+# ------------------------------------------------------------
+#  Новые события журнала — с закладки, а не по номеру
+#
+#  Запрос «записи с номером больше N, от старых к новым» служба
+#  журналов выполняет, читая журнал с самого начала: перейти сразу к
+#  N она не умеет. Журнал безопасности здесь — 256 МБ, и каждый проход
+#  сторожа (раз в полторы секунды) читал его целиком: ~1 с обычно и
+#  17–19 с, когда файла журнала не оказывалось в памяти (отчёт сторожа
+#  3.4.1, 29.11.2026). Закладка — место последнего разобранного
+#  события: чтение с неё начинается сразу после него и стоит столько,
+#  сколько пришло новых событий. Закладка ушла из журнала (он
+#  перезаписался по кругу) — один раз прежний запрос по номеру.
+# ------------------------------------------------------------
+$script:CgSecIds = 'EventID=4656 or EventID=4663 or EventID=4688'
+
+function Read-CgSecurityEvents {
+    param($State, [int]$Max = 500, [string]$LogName = 'Security', [string]$Ids = $script:CgSecIds)
+    $list = New-Object System.Collections.Generic.List[object]
+    $reader = $null
+    try {
+        $bm = $null
+        if ($State.PSObject.Properties['EvBookmark']) { $bm = $State.EvBookmark }
+        if ($bm) {
+            try {
+                $q = New-Object System.Diagnostics.Eventing.Reader.EventLogQuery($LogName, [System.Diagnostics.Eventing.Reader.PathType]::LogName, "*[System[($Ids)]]")
+                $reader = New-Object System.Diagnostics.Eventing.Reader.EventLogReader($q, $bm)
+            } catch { $reader = $null }
+        }
+        if (-not $reader) {
+            $q = New-Object System.Diagnostics.Eventing.Reader.EventLogQuery($LogName, [System.Diagnostics.Eventing.Reader.PathType]::LogName, "*[System[($Ids) and (EventRecordID>$([int64]$State.LastRecordId))]]")
+            $reader = New-Object System.Diagnostics.Eventing.Reader.EventLogReader($q)
+        }
+        for ($i = 0; $i -lt $Max; $i++) {
+            $e = $reader.ReadEvent()
+            if (-not $e) { break }
+            $list.Add($e)
+        }
+    } finally { if ($reader) { $reader.Dispose() } }
+    return , $list
 }
 
 # Самый долгий раз каждой части прохода за минуту: какая из них держит
@@ -651,6 +694,31 @@ function Resolve-CgNewProcess {
 # ------------------------------------------------------------
 #  Копии баз cookie
 # ------------------------------------------------------------
+# Файлы с нужными именами, записанные после $Since, не глубже $Depth.
+# Обход раз в минуту по Temp, Загрузкам, Документам и ProgramData шёл
+# через Get-ChildItem, который на каждый файл строит объект PowerShell,
+# чтобы потом сравнить имя: ~3,8 с под SYSTEM каждую минуту, и всё это
+# время цикл сторожа стоял. Здесь имя сверяется строкой, а время записи
+# читается только у совпавших: те же находки примерно вдвое быстрее.
+# Ссылки на папки (junction, symlink) не проходим — по ним обход уходил
+# бы в чужие деревья и мог зациклиться.
+function Find-CgRecentFiles {
+    param([string]$Dir, [int]$Depth, [datetime]$Since, [hashtable]$Names, [System.Collections.Generic.List[string]]$Acc)
+    try {
+        foreach ($f in [IO.Directory]::EnumerateFiles($Dir)) {
+            if (-not $Names.ContainsKey([IO.Path]::GetFileName($f).ToLowerInvariant())) { continue }
+            try { if ([IO.File]::GetLastWriteTime($f) -gt $Since) { $Acc.Add($f) } } catch { }
+        }
+    } catch { return }
+    if ($Depth -le 0) { return }
+    try {
+        foreach ($d in [IO.Directory]::EnumerateDirectories($Dir)) {
+            try { if ([IO.File]::GetAttributes($d) -band [IO.FileAttributes]::ReparsePoint) { continue } } catch { continue }
+            Find-CgRecentFiles $d ($Depth - 1) $Since $Names $Acc
+        }
+    } catch { }
+}
+
 function Invoke-CgCopySweep {
     param($State)
     $out = @()
@@ -664,11 +732,13 @@ function Invoke-CgCopySweep {
     $roots = @($roots | Where-Object { $_ } | Sort-Object -Unique)
     $since = (Get-Date).AddMinutes(-5)
     $names = @('cookies', 'login data', 'cookies.sqlite', 'logins.json', 'key4.db')
+    $nameSet = @{}
+    foreach ($n in $names) { $nameSet[$n] = $true }
     foreach ($r in $roots) {
         if (-not (Test-Path -LiteralPath $r)) { continue }
-        $files = Get-ChildItem -LiteralPath $r -Recurse -Depth 2 -Force -File -ErrorAction SilentlyContinue |
-                 Where-Object { $_.LastWriteTime -gt $since -and ($names -contains $_.Name.ToLowerInvariant()) }
-        foreach ($f in $files) {
+        $found = New-Object System.Collections.Generic.List[string]
+        Find-CgRecentFiles $r 2 $since $nameSet $found
+        foreach ($f in @($found | ForEach-Object { [IO.FileInfo]::new($_) })) {
             $fl = $f.FullName.ToLowerInvariant()
             if ($fl -match '\\(network|electron|cef)\\cookies$' -or $fl -match '\\qtwebengine\\') { continue }
             $key = 'c|' + $fl
@@ -1118,23 +1188,23 @@ function Invoke-CgMonitorPoll {
         # что было между, пропадало навсегда — под нагрузкой, то есть
         # как раз тогда, когда кто-то перебирает файлы.
         # 4688 — запуски программ: по ним агенты видят то, что опрос
-        # процессов не застаёт (esentutl /vss работает долю секунды)
-        $xpath = "*[System[(EventID=4656 or EventID=4663 or EventID=4688) and (EventRecordID>$($State.LastRecordId))]]"
+        # процессов не застаёт (esentutl /vss работает долю секунды).
+        # Читаем с закладки — см. Read-CgSecurityEvents.
         $evts = $null
         try {
-            $evts = Get-WinEvent -LogName Security -FilterXPath $xpath -MaxEvents 500 -Oldest -ErrorAction Stop
+            $evts = Read-CgSecurityEvents $State 500
             Set-CgAgentTick $State 'audit' $true
         } catch {
-            if ("$($_.FullyQualifiedErrorId)" -match 'NoMatchingEventsFound') { Set-CgAgentTick $State 'audit' $true }
-            else { Set-CgAgentTick $State 'audit' $false 'журнал безопасности недоступен' }
+            Set-CgAgentTick $State 'audit' $false 'журнал безопасности недоступен'
         }
-        if ($evts) {
+        if ($evts -and $evts.Count) {
             $evts = @($evts)
             if ($evts.Count -ge 500) { $behind = $true }
             $lastAt = $null
             foreach ($e in $evts) {
                 if ($sw.ElapsedMilliseconds -gt $budgetMs) { $behind = $true; break }
                 if ([int64]$e.RecordId -gt $State.LastRecordId) { $State.LastRecordId = [int64]$e.RecordId }
+                try { $State.EvBookmark = $e.Bookmark } catch { }
                 $lastAt = $e.TimeCreated
                 if ($e.Id -eq 4688) { $r = Resolve-CgProcCreateEvent $State $e; if ($load) { $load.EvProc++ } }
                 else { $r = Resolve-CgAccessEvent $State $e; if ($load) { $load.EvAccess++ } }
