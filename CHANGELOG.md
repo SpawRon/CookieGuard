@@ -1,5 +1,51 @@
 # Changelog
 
+## 3.5.0 — 2026-11-29
+
+### Dangerous sites are stopped in the browser
+On 29.11.2026 Chrome opened `loadtpastell.org`, a malicious pop-up network ("JS/Adware.Atocari"),
+and ESET cut the connection. CookieGuard's own blocker should have stopped it first: the domain
+is in EasyList, which the blocker turns on by default. But its lists were last downloaded on
+16.10, and nothing ever refreshed them. They also only covered ads.
+
+- **A dangerous-sites rule set in the blocker extension**, built from four lists that track
+  dangerous addresses specifically: HaGeZi Pop-Up Ads (malicious pop-ups and redirects, this
+  case), HaGeZi Threat Intelligence mini (malware, phishing, scams, command servers), URLhaus
+  (live malware hosts) and the Phishing Filter. That's about 235,000 domains, subdomains
+  included, in 14 browser rules: the browser matches a whole list per rule, so there's no
+  slowdown. The browser checks addresses itself; the extension still has no network access and
+  sees nothing but its own rules firing.
+- **Dangerous rules outrank ad exceptions**, so an `@@` rule in an ad list can't open a dangerous
+  site. Your own "allow this site" still wins.
+- **A warning page instead of a bare error.** It shows the address struck through, which list
+  flagged it, what that kind of site does (pop-up networks beg for notifications and fake browser
+  updates; phishing pretends to be your bank), and how people usually end up there. "Get me out of
+  here" opens a new tab instead of going back to the page that redirected you. Behind "I
+  understand the risk": open once (a session rule that expires in an hour) or always allow.
+- **The lists update by themselves.** A new task, "CookieGuard Lists", runs as you, at sign-in
+  and every 6 hours: dangerous sites every run, ad lists every 3 days. The window sets it up
+  whenever the blocker is installed and the task is missing, and runs it right away. It needs no
+  administrator rights and writes only to the extension folder in your profile. CookieGuard
+  recognises the task as its own, so it never shows up as a suspicious autostart entry.
+- **Never-block safeguards.** A rule covers all subdomains, so a list entry such as `github.io`
+  would take down every GitHub Pages site. Big platforms are skipped (Google, Microsoft, GitHub,
+  Cloudflare, Telegram, Yandex, VK, Anthropic and others). A single subdomain of them can still be
+  listed.
+- The extension popup shows how many dangerous sites were stopped today and in total, and how
+  fresh the lists are.
+
+### Scan: which sites can send you notifications
+Malicious ad networks live on "Allow notifications": the permission outlasts the tab, and the site
+keeps sending "virus detected" and scam links for months. The scan now lists every site that may
+send notifications in Chrome, Edge and Brave, with the date it was allowed. A site on the
+dangerous lists is a warning; others are notes with steps to revoke them. Browser settings
+files with duplicate keys, which `ConvertFrom-Json` refuses, are read section by section.
+
+### Fixed
+- "Always allow" and the popup's "turn off here" could fail silently. Saving the setting
+  started two rule rebuilds at once, both added rule 1000, and the second one failed. Rebuilds now
+  run one at a time.
+
 ## 3.4.2 — 2026-11-29
 
 ### The guard reads only new events

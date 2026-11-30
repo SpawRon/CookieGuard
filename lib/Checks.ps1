@@ -461,7 +461,7 @@ function Get-CgCertFindings {
 function Test-CgOwnTaskCommand {
     param([string]$Kind, [string]$Name, [string]$Command)
     if ($Kind -ne 'Задача') { return '' }
-    $what = @{ '\CookieGuard Watcher' = 'Guard-Service.ps1'; '\CookieGuard Watchdog' = 'Watchdog.ps1' }
+    $what = @{ '\CookieGuard Watcher' = 'Guard-Service.ps1'; '\CookieGuard Watchdog' = 'Watchdog.ps1'; '\CookieGuard Lists' = 'Update-Lists.ps1' }
     if (-not $what.ContainsKey($Name)) { return '' }
     $ps = Join-Path $env:windir 'System32\WindowsPowerShell\v1.0\powershell.exe'
     $file = Join-Path (Get-CgRoot) ('scripts\' + $what[$Name])
@@ -469,6 +469,7 @@ function Test-CgOwnTaskCommand {
     $re = '^"?' + [regex]::Escape($ps) + '"? -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + [regex]::Escape($file) + '"( -AutoNeutralize)?$'
     if ($Command.Trim() -notmatch $re) { return '' }
     if ($what[$Name] -eq 'Watchdog.ps1') { return 'наблюдатель, раз в минуту проверяет, что защита на месте' }
+    if ($what[$Name] -eq 'Update-Lists.ps1') { return 'обновляет списки опасных сайтов и рекламы для блокировщика в браузере' }
     return 'сторож, следит за файлами cookie'
 }
 
@@ -1953,6 +1954,126 @@ function Get-CgProcessStarts {
 }
 
 # ------------------------------------------------------------
+#  Уведомления сайтов
+#
+#  Сеть всплывающей рекламы, от которой 29.11.2026 защитил ESET
+#  (loadtpastell.org), живёт тем, что выпрашивает «Разрешить
+#  уведомления». Разрешение остаётся и после того, как вкладку
+#  закрыли: сайт месяцами шлёт «вирус обнаружен», «вы выиграли» и
+#  ссылки на фишинг — прямо из угла экрана, мимо браузера. Здесь видно,
+#  кому вы это разрешили, и кто из них в списках опасных сайтов.
+#  Только чтение настроек профиля; сам CookieGuard разрешения не
+#  отзывает — это делается в настройках браузера, ссылка в подробностях.
+# ------------------------------------------------------------
+
+# Объект JSON по ключу внутри другого — когда весь файл ConvertFrom-Json
+# прочитать не может (повторяющиеся ключи в настройках браузера)
+function Get-CgJsonSection {
+    param([string]$Text, [string]$Key, [string]$Inside = '')
+    $from = 0
+    if ($Inside) { $from = $Text.IndexOf('"' + $Inside + '":{'); if ($from -lt 0) { return $null } }
+    $at = $Text.IndexOf('"' + $Key + '":{', $from)
+    if ($at -lt 0) { return $null }
+    $start = $Text.IndexOf('{', $at)
+    $depth = 0; $inStr = $false; $esc = $false
+    for ($i = $start; $i -lt $Text.Length; $i++) {
+        $c = $Text[$i]
+        if ($inStr) { if ($esc) { $esc = $false } elseif ($c -eq '\') { $esc = $true } elseif ($c -eq '"') { $inStr = $false }; continue }
+        if ($c -eq '"') { $inStr = $true }
+        elseif ($c -eq '{') { $depth++ }
+        elseif ($c -eq '}') { $depth--; if ($depth -eq 0) { try { return ($Text.Substring($start, $i - $start + 1) | ConvertFrom-Json -ErrorAction Stop) } catch { return $null } } }
+    }
+    return $null
+}
+
+function Get-CgNotifyGrants {
+    $out = @()
+    foreach ($b in (Get-CgBrowsers)) {
+        if ($b.Name -eq 'Firefox' -or -not (Test-Path -LiteralPath $b.Root)) { continue }
+        foreach ($p in (Get-ChildItem -LiteralPath $b.Root -Directory -ErrorAction SilentlyContinue)) {
+            $pf = Join-Path $p.FullName 'Preferences'
+            if (-not (Test-Path -LiteralPath $pf -PathType Leaf)) { continue }
+            $t = ''
+            try { $t = [IO.File]::ReadAllText($pf) } catch { continue }
+            $n = $null
+            try { $n = ($t | ConvertFrom-Json -ErrorAction Stop).profile.content_settings.exceptions.notifications } catch { $n = Get-CgJsonSection $t 'notifications' 'exceptions' }
+            if (-not $n) { continue }
+            foreach ($e in $n.PSObject.Properties) {
+                if ("$($e.Value.setting)" -ne '1') { continue }   # 1 — разрешено, 2 — запрещено
+                $origin = ("$($e.Name)" -split ',')[0]
+                $h = ''
+                try { $h = ([uri]$origin).Host.ToLowerInvariant() } catch { }
+                if (-not $h) { continue }
+                $since = $null
+                try { if ($e.Value.last_modified) { $since = [datetime]::FromFileTimeUtc([int64]$e.Value.last_modified * 10).ToLocalTime() } } catch { }
+                $out += [PSCustomObject]@{ Browser = $b.Name; Profile = $p.Name; Origin = $origin; Host = $h; Since = $since }
+            }
+        }
+    }
+    return $out
+}
+
+# Опасные домены, которые блокировщик скачал последним обновлением
+# (adblock-ext, задача «CookieGuard Lists»): домен → список
+function Get-CgThreatDomainMap {
+    if ($script:CgThreatMap -and ((Get-Date) - $script:CgThreatMapAt).TotalMinutes -lt 10) { return $script:CgThreatMap }
+    $m = New-Object 'System.Collections.Generic.Dictionary[string,string]'
+    $f = Join-Path (Join-Path $env:LOCALAPPDATA 'CookieGuard') 'threat-domains.txt'
+    try {
+        foreach ($l in [IO.File]::ReadLines($f)) {
+            $i = $l.IndexOf("`t")
+            if ($i -gt 0) { $m[$l.Substring(0, $i)] = $l.Substring($i + 1) }
+        }
+    } catch { }
+    $script:CgThreatMap = $m
+    $script:CgThreatMapAt = Get-Date
+    return $m
+}
+
+# Список, в котором есть адрес или любой из его родителей (правило на
+# домен действует и на поддомены); '' — нигде
+function Find-CgThreatHost {
+    param([string]$HostName, $Map = $null)
+    if (-not $Map) { $Map = Get-CgThreatDomainMap }
+    $parts = "$HostName".ToLowerInvariant().Split('.')
+    for ($i = 0; $i -lt $parts.Count - 1; $i++) {
+        $d = ($parts[$i..($parts.Count - 1)] -join '.')
+        if ($Map.ContainsKey($d)) { return $Map[$d] }
+    }
+    return ''
+}
+
+function Get-CgNotifyFindings {
+    $f = @()
+    $map = Get-CgThreatDomainMap
+    $names = @{ phishing = 'Phishing Filter'; urlhaus = 'URLhaus (abuse.ch)'; tif = 'HaGeZi Threat Intelligence'; popups = 'HaGeZi Pop-Up Ads' }
+    $grants = @(Get-CgNotifyGrants)
+    foreach ($g in $grants) {
+        $settings = switch ($g.Browser) { 'Edge' { 'edge://settings/content/notifications' } 'Brave' { 'brave://settings/content/notifications' } default { 'chrome://settings/content/notifications' } }
+        $when = $(if ($g.Since) { $g.Since.ToString('dd.MM.yyyy') } else { 'неизвестно' })
+        $list = Find-CgThreatHost $g.Host $map
+        $how = "Как отозвать: откройте в $($g.Browser) адрес $settings, найдите сайт в разделе «Разрешено» и выберите «Удалить» или «Блокировать»."
+        if ($list) {
+            $ln = $names[$list]; if (-not $ln) { $ln = $list }
+            $f += New-CgFinding 'WARN' 'Уведомления' ('Сайт из списка опасных может присылать вам уведомления: {0}' -f $g.Host) (
+                "Браузер: $($g.Browser), профиль «$($g.Profile)»`nСайт: $($g.Origin)`nРазрешено с: $when`nВ списке: $ln`n`n" +
+                "Так работают сети вредной рекламы: однажды выпросив «Разрешить уведомления», сайт месяцами шлёт «вирус обнаружен», «вы выиграли» и ссылки на мошеннические страницы — даже когда сам сайт закрыт.`n`n$how"
+            ) '' '' $g.Host
+        } else {
+            $f += New-CgFinding 'NOTE' 'Уведомления' ('Сайт может присылать вам уведомления: {0}' -f $g.Host) (
+                "Браузер: $($g.Browser), профиль «$($g.Profile)»`nСайт: $($g.Origin)`nРазрешено с: $when`n`n" +
+                "В списках опасных сайтов его нет. Если вы не помните, что разрешали ему уведомления, — отзовите: этим чаще всего пользуются сайты, которые потом шлют спам и ссылки на мошенников.`n`n$how"
+            ) '' '' $g.Host
+        }
+    }
+    if (-not $grants.Count) { $f += New-CgFinding 'OK' 'Уведомления' 'Ни одному сайту не разрешено присылать вам уведомления' }
+    if (-not $map.Count) {
+        $f += New-CgFinding 'INFO' 'Уведомления' 'Сверка уведомлений со списками опасных сайтов недоступна: списки ещё не скачаны' 'Списки скачивает блокировщик CookieGuard в браузере (раздел «Блокировщик»), дальше они обновляются сами.'
+    }
+    return $f
+}
+
+# ------------------------------------------------------------
 #  Полная проверка
 # ------------------------------------------------------------
 function Invoke-CgFullScan {
@@ -1967,6 +2088,7 @@ function Invoke-CgFullScan {
     Step 'Сетевые соединения'  ; $all += Get-CgNetworkFindings $procs
     Step 'Расширения браузеров'; $all += Get-CgExtensionFindings
     Step 'Запуск браузеров'    ; $all += Get-CgBrowserHijackFindings
+    Step 'Уведомления сайтов'  ; $all += Get-CgNotifyFindings
     Step 'Скрипты Adobe'       ; $all += Get-CgAdobeFindings
     Step 'Копии баз cookie'    ; $all += Get-CgCopyFindings
     Step 'Новые файлы'         ; $all += Get-CgRecentFileFindings

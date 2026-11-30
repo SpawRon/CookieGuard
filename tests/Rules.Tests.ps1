@@ -447,5 +447,25 @@ $rel = @($acc | ForEach-Object { $_.Substring($cs.Length + 1) } | Sort-Object)
 Check 'sweep: names at depth 0..2 found, deeper and old ones not' (($rel -join '|') -eq 'a\b\cookies.sqlite|a\Login Data|Cookies') ($rel -join '|')
 Check 'sweep: junction not followed' (-not @($rel | Where-Object { $_ -like 'a\link*' }).Count)
 
+'--- dangerous sites: lists, safeguards, notifications (3.5)'
+. (Join-Path $Root 'lib\AdBlock.ps1')
+$txt = "! Title: x`n[Adblock Plus]`n||loadtpastell.org^`n||Bad.Example.COM^`n0.0.0.0 evil.test-site.net`n127.0.0.1 also-bad.org`nplain-bad.io`n||path.only.com/x^`n||opt.com^`$third-party`n1.2.3.4`n||github.io^`n||evil.github.io^`n# comment`n"
+$doms = @((Get-CgThreatDomains $txt).ToArray())
+Check 'threat lists: adblock, hosts and plain lines parsed' ((@('loadtpastell.org', 'bad.example.com', 'evil.test-site.net', 'also-bad.org', 'plain-bad.io') | Where-Object { $doms -notcontains $_ }).Count -eq 0) ($doms -join ' ')
+Check 'threat lists: paths, options and IPs skipped' (-not @($doms | Where-Object { $_ -in @('path.only.com', 'opt.com', '1.2.3.4') }).Count) ($doms -join ' ')
+Check 'never block: whole platform' (Test-CgThreatNever 'github.io')
+Check 'never block: one subdomain of it is fine' (-not (Test-CgThreatNever 'evil.github.io'))
+$tm = New-Object 'System.Collections.Generic.Dictionary[string,string]'
+$tm['loadtpastell.org'] = 'popups'; $tm['phish.example'] = 'phishing'
+Check 'threat lookup: subdomain matches its listed parent' ((Find-CgThreatHost 'cdn.loadtpastell.org' $tm) -eq 'popups')
+Check 'threat lookup: unrelated host' ((Find-CgThreatHost 'loadtpastell.org.example.com' $tm) -eq '')
+$prefs = '{"a":{"x":1,"X":2},"profile":{"content_settings":{"exceptions":{"popups":{},"notifications":{"https://mf0.store:443,*":{"last_modified":"13430584423368213","setting":1},"https://ok.example:443,*":{"setting":2}}}}}}'
+$sec = Get-CgJsonSection $prefs 'notifications' 'exceptions'
+Check 'settings with duplicate keys: notifications section read' ($sec -and $sec.'https://mf0.store:443,*'.setting -eq 1) "$($sec | ConvertTo-Json -Compress)"
+$lt = '"{0}" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{1}\scripts\Update-Lists.ps1"' -f (Get-CgPsExe), (Get-CgRoot)
+Check 'own task: CookieGuard Lists' ((Test-CgOwnTaskCommand 'Задача' '\CookieGuard Lists' $lt) -ne '')
+Check 'own process: list update from the scheduler' (Test-CgOwnTaskProcess 'powershell.exe' $lt 'svchost.exe')
+Check 'not own: same task name, other script' ((Test-CgOwnTaskCommand 'Задача' '\CookieGuard Lists' ($lt -replace 'Update-Lists', 'Watchdog')) -eq '')
+
 "`nfailures: $fail"
 exit $fail

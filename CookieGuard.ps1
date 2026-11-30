@@ -254,6 +254,9 @@ $probeScript = {
         }
         # Расширение — к коду этой версии программы (только если его ставили)
         if (-not $only) { try { $null = Sync-CgAdBlockFiles } catch { } }
+        # Списки опасных сайтов и рекламы обновляются сами (задача от
+        # имени человека) — ставим её, если блокировщик есть, а задачи нет
+        if (-not $only) { try { $null = Initialize-CgListsTask } catch { } }
         $out = @{}
         $q = & ([scriptblock]::Create($set))
         foreach ($k in $q.Keys) {
@@ -1816,6 +1819,9 @@ function Update-CgAdStats {
     else { $parts += 'не подключён — реклама в браузере не режется' }
     if ($st.Lists) { $parts += ('списки от {0}: правил {1}, скрытий {2}' -f $st.Lists, $st.Network, $st.Cosmetic) }
     elseif ($st.Copied) { $parts += 'только встроенные правила' }
+    if ($st.Threats) { $parts += ('опасных сайтов в списках: {0}, обновлено {1}' -f $st.Threats, $st.ThreatsAt) }
+    elseif ($st.Copied) { $parts += 'списки опасных сайтов ещё не скачаны' }
+    if ($st.Copied -and -not $st.Task) { $parts += 'сами списки не обновляются: задачи «CookieGuard Lists» нет' }
     $ui.AdStats.Text = ((@($parts) | ForEach-Object { $x = "$(T $_)"; $x.Substring(0, 1).ToUpper() + $x.Substring(1) }) -join '. ') + '.'
     if (@($st.LoadedIn).Count) { $ui.AdStats.Foreground = '#4ADE80' } else { $ui.AdStats.Foreground = '#7C8694' }
 }

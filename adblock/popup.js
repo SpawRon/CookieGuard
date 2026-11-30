@@ -51,5 +51,19 @@ async function main() {
       ? t('popupLists', meta.date, meta.network, meta.cosmetic)
       : t('popupNoLists');
   } catch (e) { $('lists').textContent = t('popupNoLists'); }
+
+  // Опасные сайты: сколько остановлено и насколько свежи списки
+  try {
+    const r = await chrome.runtime.sendMessage({ t: 'threat-stats' });
+    if (r && r.total) {
+      const s = r.stats || {};
+      const today = (s.day === new Date().toISOString().slice(0, 10)) ? (s.today || 0) : 0;
+      const when = r.date ? new Date(r.date).toLocaleDateString(undefined, { day: '2-digit', month: '2-digit' }) : '—';
+      $('threats').textContent = t('popupThreats', today, s.total || 0, r.total.toLocaleString(), when);
+      $('threats').className = today ? 'warn' : 'muted';
+    } else {
+      $('threats').textContent = t('popupNoThreats');
+    }
+  } catch (e) { }
 }
 main();
