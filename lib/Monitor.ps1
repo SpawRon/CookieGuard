@@ -106,6 +106,7 @@ function New-CgMonitorState {
         }
         Counters     = [PSCustomObject]@{ Crit = 0; Warn = 0; Note = 0; Ok = 0; Events = 0 }
         Load         = (New-CgLoad)
+        OwnPids      = @{}
     }
     Update-CgMonitorTargets $st
     return $st
@@ -116,7 +117,15 @@ function New-CgMonitorState {
 # журнала. Сторож кладёт это в свой отчёт раз в минуту и обнуляет —
 # так из окна видно, успевает ли он, а не только жив ли.
 function New-CgLoad {
-    [PSCustomObject]@{ Since = Get-Date; Passes = 0; TotalMs = 0; MaxMs = 0; EvAccess = 0; EvProc = 0; NewProcs = 0; Behind = 0; LagSec = 0 }
+    [PSCustomObject]@{ Since = Get-Date; Passes = 0; TotalMs = 0; MaxMs = 0; EvAccess = 0; EvProc = 0; NewProcs = 0; Behind = 0; LagSec = 0; Stages = @{} }
+}
+
+# Самый долгий раз каждой части прохода за минуту: какая из них держит
+# сторожа, видно из отчёта, а не по догадке
+function Add-CgStage {
+    param($Load, [string]$Key, [double]$Ms)
+    if (-not $Load -or -not $Load.PSObject.Properties['Stages']) { return }
+    if ($Ms -gt [int]$Load.Stages[$Key]) { $Load.Stages[$Key] = [int]$Ms }
 }
 
 function Pop-CgLoad {
@@ -134,7 +143,9 @@ function Pop-CgLoad {
         NewProcs  = $l.NewProcs
         Behind    = $l.Behind
         LagSec    = $l.LagSec
+        Stages    = [ordered]@{}
     }
+    foreach ($k in @($l.Stages.Keys | Sort-Object { -[int]$l.Stages[$_] })) { $o.Stages[$k] = [int]$l.Stages[$k] }
     $lag = $l.LagSec
     $State.Load = New-CgLoad
     $State.Load.LagSec = $lag
@@ -376,6 +387,32 @@ function Invoke-CgHousekeeping {
 # ------------------------------------------------------------
 #  Обращение к файлу cookie
 # ------------------------------------------------------------
+# Процесс — сам CookieGuard? Этот процесс; сторож (его номер — в
+# отметке «жив»); процесс, чей запуск со своей командой уже видели
+# (Resolve-CgProcCreateEvent, запуск уборки сторожем); живой процесс
+# со своей командой.
+$script:CgGuardPidAt = [datetime]::MinValue
+$script:CgGuardPid = 0
+function Test-CgOwnAccessor {
+    param($State, [int]$ProcId)
+    if ($ProcId -le 4) { return $false }
+    if ($ProcId -eq $PID) { return $true }
+    $own = $null
+    if ($State -and $State.PSObject.Properties['OwnPids']) { $own = $State.OwnPids }
+    if ($own -and $own.ContainsKey($ProcId)) { return $true }
+    if (((Get-Date) - $script:CgGuardPidAt).TotalSeconds -ge 30 -and (Get-Command Get-CgGuardInfo -ErrorAction SilentlyContinue)) {
+        try { $script:CgGuardPid = [int](Get-CgGuardInfo).ProcId } catch { $script:CgGuardPid = 0 }
+        $script:CgGuardPidAt = Get-Date
+    }
+    if ($script:CgGuardPid -and $ProcId -eq $script:CgGuardPid) { return $true }
+    $sp = Get-CgSnapProc $ProcId
+    if ($sp -and (Test-CgOwnScriptCommand "$($sp.CommandLine)")) {
+        if ($own) { $own[$ProcId] = Get-Date }
+        return $true
+    }
+    return $false
+}
+
 function Resolve-CgAccessEvent {
     param($State, $Ev)
 
@@ -410,6 +447,16 @@ function Resolve-CgAccessEvent {
     if ($accessorPath) { $accessorName = (Split-Path -Leaf $accessorPath).ToLowerInvariant() }
     $procId = 0
     if ($d['ProcessId']) { try { $procId = [Convert]::ToInt32($d['ProcessId'], 16) } catch { } }
+
+    # Сам CookieGuard ставит и снимает правила аудита на базах: сторож,
+    # его разовая уборка, установщик. С 3.4 правило ставится и на папку,
+    # и Windows переписывает права файлов внутри — на них уже есть
+    # правило, и сторож видел самого себя: 15 тревог «посторонняя
+    # программа сменила права» сразу после обновления. Свою смену прав
+    # не показываем; чтение содержимого — тревога и для своего.
+    if (Test-CgOwnAccessor $State $procId) {
+        if ((Get-CgAccessKind $d['AccessList'] $d['AccessMask']) -notmatch 'чтение содержимого') { return $null }
+    }
 
     # Приманка: ни один браузер её не открывает. Чтение — значит,
     # кто-то перебирал профили. Права и свойства — не в счёт (так
@@ -1060,9 +1107,11 @@ function Invoke-CgMonitorPoll {
     $State.Pending.Clear()
 
     # Новые профили и пересозданные браузером файлы — раз в пять минут
-    if (((Get-Date) - $State.TargetsAt).TotalMinutes -ge 5) { Update-CgMonitorTargets $State }
+    $t0 = $sw.ElapsedMilliseconds
+    if (((Get-Date) - $State.TargetsAt).TotalMinutes -ge 5) { Update-CgMonitorTargets $State; Add-CgStage $load 'targets' ($sw.ElapsedMilliseconds - $t0) }
 
     # обращения к файлам cookie и запись в hosts
+    $t0 = $sw.ElapsedMilliseconds
     try {
         # -Oldest обязательно. Без него Get-WinEvent отдаёт 500 САМЫХ
         # НОВЫХ, номер последнего сдвигается на самый свежий, и всё,
@@ -1095,7 +1144,10 @@ function Invoke-CgMonitorPoll {
         }
     } catch { }
 
+    Add-CgStage $load 'events' ($sw.ElapsedMilliseconds - $t0)
+
     # новые процессы
+    $t0 = $sw.ElapsedMilliseconds
     if (-not $NoProcWatch) {
         $now = @{}
         $tbl = Get-CgProcSnapshot -Fresh
@@ -1110,17 +1162,24 @@ function Invoke-CgMonitorPoll {
         }
         $State.KnownPids = $now
     }
+    Add-CgStage $load 'procs' ($sw.ElapsedMilliseconds - $t0)
 
     # hosts, сеть и остальные агенты
+    $t0 = $sw.ElapsedMilliseconds
     try { foreach ($r in (Invoke-CgHostsPoll $State)) { $null = $out.Add($r) }; Set-CgAgentTick $State 'hosts' $true } catch { Set-CgAgentTick $State 'hosts' $false $_.Exception.Message }
+    Add-CgStage $load 'hosts' ($sw.ElapsedMilliseconds - $t0); $t0 = $sw.ElapsedMilliseconds
     try { foreach ($r in (Invoke-CgNetPoll $State)) { $null = $out.Add($r) }; Set-CgAgentTick $State 'net' $true } catch { Set-CgAgentTick $State 'net' $false $_.Exception.Message }
+    Add-CgStage $load 'net' ($sw.ElapsedMilliseconds - $t0)
     try { foreach ($r in (Invoke-CgAgentsPoll $State)) { $null = $out.Add($r) } } catch { }
 
     # периодический обход раз в минуту
     if (((Get-Date) - $State.LastSweep).TotalSeconds -ge 60) {
+        $t0 = $sw.ElapsedMilliseconds
         foreach ($r in (Invoke-CgCopySweep $State)) { $null = $out.Add($r) }
         $State.LastSweep = Get-Date
         Save-CgRepeatMap
+        foreach ($k in @($State.OwnPids.Keys)) { if (((Get-Date) - $State.OwnPids[$k]).TotalHours -ge 2) { $State.OwnPids.Remove($k) } }
+        Add-CgStage $load 'sweep' ($sw.ElapsedMilliseconds - $t0)
     }
 
     # уборка улик и журналов — раз в сутки, только у сторожа
