@@ -16,6 +16,9 @@ param([string]$Root = (Split-Path -Parent $PSScriptRoot))
 $ErrorActionPreference = 'Stop'
 . (Join-Path $Root 'lib\Core.ps1')
 . (Join-Path $Root 'lib\Protect.ps1')
+# библиотеки ставят SilentlyContinue — тест должен падать громко, а не
+# молча пропускать остаток и докладывать «ошибок: 0»
+$ErrorActionPreference = 'Stop'
 $fail = 0
 function Check([string]$Name, [bool]$Ok, [string]$Got = '') {
     if ($Ok) { "  ok   $Name" } else { "  FAIL $Name  $Got"; $script:fail++ }
@@ -30,7 +33,9 @@ function Save-LikeBrowser([string]$Dir) {
     $target = Join-Path $Dir 'Local State'
     $tmp = Join-Path $Dir ('Local State~RF' + [guid]::NewGuid().ToString('N').Substring(0, 6) + '.TMP')
     [IO.File]::WriteAllText($tmp, '{"os_crypt":{"encrypted_key":"' + [guid]::NewGuid() + '"}}')
-    [IO.File]::Replace($tmp, $target, $null)
+    # Chrome (base::ReplaceFile) зовёт ReplaceFile с REPLACEFILE_IGNORE_MERGE_ERRORS:
+    # не сумев перенести правила аудита, он не отказывает, а молча их теряет
+    [IO.File]::Replace($tmp, $target, $null, $true)
     return $target
 }
 try {
@@ -57,6 +62,8 @@ try {
     $deep = Join-Path $prof 'Cookies'; [IO.File]::WriteAllText($deep, 'x')
     Check 'file in a profile subfolder is not audited by the folder rule' ((Test-CgFileAudited $deep) -eq $false)
     Check 'setting it twice adds nothing' ((Set-CgKeyFolderAudit @($b)) -eq 1 -and @((Get-Acl -LiteralPath $b -Audit).GetAuditRules($true, $false, [System.Security.Principal.SecurityIdentifier])).Count -eq 1)
+} catch {
+    Check 'no exception' $false ("$($_.Exception.Message) at line $($_.InvocationInfo.ScriptLineNumber)")
 } finally {
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 }
