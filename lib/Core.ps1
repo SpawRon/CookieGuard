@@ -14,7 +14,7 @@ $script:HashCache = @{}
 # Версия программы. Та же строка стоит в scripts\Install.ps1 ($Version):
 # её видно в «Приложениях и возможностях», а эту — в окне и в отчёте
 # сторожа, по ней окно понимает, с каким сторожем говорит.
-$script:CgAppVersion = '3.3.1'
+$script:CgAppVersion = '3.4.0'
 
 # ---------- базовое ----------
 
@@ -704,11 +704,16 @@ function Test-CgNativeMessagingHost {
 function Test-CgOwnTaskProcess {
     param([string]$Name, [string]$CommandLine, [string]$ParentName)
     if ("$Name".ToLowerInvariant() -ne 'powershell.exe') { return $false }
-    if ("$ParentName".ToLowerInvariant() -ne 'svchost.exe') { return $false }
+    $pn = "$ParentName".ToLowerInvariant()
+    if ($pn -notin @('svchost.exe', 'powershell.exe')) { return $false }
     $ps = [regex]::Escape((Join-Path $env:windir 'System32\WindowsPowerShell\v1.0\powershell.exe'))
-    $root = [regex]::Escape((Get-CgRoot))
-    $re = '(?i)^"?{0}"?\s+-NoProfile\s+-ExecutionPolicy\s+Bypass\s+-WindowStyle\s+Hidden\s+-File\s+"{1}\\(Watchdog|Guard-Service)\.ps1"(\s+-AutoNeutralize)?\s*$' -f $ps, $root
-    return ("$CommandLine" -match $re)
+    # С 3.1 сценарии лежат в scripts\. Здесь путь оставался прежним, и
+    # собственный наблюдатель приходил «подозрительным PowerShell».
+    $dir = [regex]::Escape((Join-Path (Get-CgRoot) 'scripts'))
+    $re = '(?i)^"?{0}"?\s+-NoProfile\s+-ExecutionPolicy\s+Bypass\s+-WindowStyle\s+Hidden\s+-File\s+"{1}\\(Watchdog|Guard-Service|Clean-DirAudit)\.ps1"(\s+-AutoNeutralize|\s+-Quiet)?\s*$' -f $ps, $dir
+    if ("$CommandLine" -notmatch $re) { return $false }
+    # Задачи запускает планировщик (svchost); сторож сам — только уборку
+    return ($pn -eq 'svchost.exe' -or $matches[1] -eq 'Clean-DirAudit')
 }
 
 # ---------- оценка риска ----------
@@ -754,8 +759,15 @@ function Measure-CgProcessRisk {
     # 1) подпись
     if (-not $isProtected) {
         if (-not $path) {
-            $null = $why.Add('нет пути к исполняемому файлу (процесс скрывает образ)')
-            $score += 25
+            # Без прав администратора Windows не отдаёт путь процессов
+            # SYSTEM и других пользователей — это не «скрывает», а «не
+            # видно отсюда». Так звенел сам наблюдатель CookieGuard.
+            if (Test-CgAdmin) {
+                $null = $why.Add('нет пути к исполняемому файлу (процесс скрывает образ)')
+                $score += 25
+            } else {
+                $null = $why.Add('путь не виден: процесс другого пользователя, а окно без прав администратора')
+            }
         } elseif ($sysLocation) {
             # в системных папках верим расположению, а не подписи:
             # записать туда файл без прав администратора невозможно

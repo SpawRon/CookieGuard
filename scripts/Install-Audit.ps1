@@ -72,19 +72,18 @@ foreach ($t in $targets) {
     }
 }
 
-# ---- 4. SACL с наследованием на папки Network (чтобы новые профили тоже попадали) ----
-$dirs = $targets | ForEach-Object { Split-Path -Parent $_.Path } | Sort-Object -Unique
-$dirRights = [System.Security.AccessControl.FileSystemRights]'CreateFiles, Delete'
-$inherit   = [System.Security.AccessControl.InheritanceFlags]'ObjectInherit'
-$prop      = [System.Security.AccessControl.PropagationFlags]::None
-foreach ($d in $dirs) {
-    try {
-        $acl = Get-Acl -LiteralPath $d -Audit -ErrorAction Stop
-        $rule = New-Object System.Security.AccessControl.FileSystemAuditRule($everyone, $dirRights, $inherit, $prop, $flags)
-        $acl.AddAuditRule($rule)
-        Set-Acl -LiteralPath $d -AclObject $acl -ErrorAction Stop
-    } catch { }
-}
+# ---- 4. Папка ключа: подменённый браузером Local State рождается под аудитом ----
+# Раньше здесь на папку каждой базы ставилось наследуемое правило
+# «запись и удаление» без ограничения глубины — оно расходилось на
+# весь User Data: кэш, историю, LevelDB. Каждый файл, который браузер
+# создаёт или удаляет, писал событие в журнал безопасности, а сторож
+# перебирал их ради 21 файла. Новые профили сторож и так берёт под
+# аудит сам. Теперь правило — только на папке Local State и только
+# для файлов прямо в ней (см. Set-CgKeyFolderAudit в lib\Protect.ps1);
+# старое снимает scripts\Clean-DirAudit.ps1.
+. (Join-Path (Split-Path -Parent $PSScriptRoot) 'lib\Protect.ps1')
+$null = Set-CgKeyFolderAudit (Get-CgKeyFolders)   # без -Full Local State нет в $targets
+& (Join-Path $PSScriptRoot 'Clean-DirAudit.ps1') -Quiet
 
 Write-CgItem 'OK' ("Аудит установлен на файлов: $ok" + $(if ($fail) { "  (не удалось: $fail)" } else { '' }))
 

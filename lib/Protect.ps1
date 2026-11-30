@@ -349,6 +349,114 @@ function Set-CgCookieAuditRules {
     return $ok
 }
 
+# ------------------------------------------------------------
+#  Ключ шифрования без единого провала
+#
+#  Chrome, Edge и Brave сохраняют Local State подменой: пишут новую
+#  копию во временный файл рядом и ставят её на место (ReplaceFile).
+#  ReplaceFile переносит со старого файла права доступа, но не правила
+#  аудита — и правило уходило при каждом сохранении, на этой машине раз
+#  в ~18 секунд. Сторож возвращал его на следующем такте, но всё время
+#  между сохранением и тактом ключ читался без следа, а окно, читавшее
+#  правила само, ловило эти мгновения и показывало «Выключено».
+#
+#  Временный файл рождается в папке User Data и получает от неё
+#  наследуемые правила. Поэтому правило ставим и на саму папку —
+#  только для файлов прямо в ней (не глубже) и не для самой папки:
+#  подменённый Local State появляется уже под аудитом. Папок с
+#  профилями это не касается — там Cookies и Login Data подменой не
+#  сохраняются, а тысячи их файлов шумели бы в журнале безопасности.
+#  Firefox так же сохраняет logins.json — его папка профиля туда же.
+# ------------------------------------------------------------
+$script:CgAuditRights = [System.Security.AccessControl.FileSystemRights]'ReadData, WriteData, Delete, TakeOwnership, ChangePermissions'
+
+function Get-CgKeyFolders {
+    param($Files = $null)
+    if ($null -eq $Files) { $Files = @(Get-CgCookieAuditFiles) }
+    return @($Files | Where-Object { $_.Path -match '\\(Local State|logins\.json)$' } |
+        ForEach-Object { Split-Path -Parent $_.Path } | Where-Object { $_ } | Sort-Object -Unique)
+}
+
+function New-CgKeyFolderRule {
+    New-Object System.Security.AccessControl.FileSystemAuditRule(
+        (New-Object System.Security.Principal.SecurityIdentifier 'S-1-1-0'), $script:CgAuditRights,
+        [System.Security.AccessControl.InheritanceFlags]::ObjectInherit,
+        [System.Security.AccessControl.PropagationFlags]'NoPropagateInherit, InheritOnly',
+        [System.Security.AccessControl.AuditFlags]::Success)
+}
+
+# Наше ли это правило на папке: Everyone, чтение, наследуют файлы,
+# сама папка — нет
+function Test-CgKeyFolderRule {
+    param($Rule)
+    $everyone = New-Object System.Security.Principal.SecurityIdentifier 'S-1-1-0'
+    if ($Rule.IdentityReference -ne $everyone) { return $false }
+    if (($Rule.FileSystemRights -band [System.Security.AccessControl.FileSystemRights]::ReadData) -eq 0) { return $false }
+    if (($Rule.InheritanceFlags -band [System.Security.AccessControl.InheritanceFlags]::ObjectInherit) -eq 0) { return $false }
+    return (($Rule.PropagationFlags -band [System.Security.AccessControl.PropagationFlags]::InheritOnly) -ne 0)
+}
+
+# $true / $false / $null (нет прав прочитать правила)
+function Test-CgKeyFolderAudited {
+    param([string]$Dir)
+    try {
+        $acl = Get-Acl -LiteralPath $Dir -Audit -ErrorAction Stop
+        foreach ($r in @($acl.GetAuditRules($true, $false, [System.Security.Principal.SecurityIdentifier]))) {
+            if (Test-CgKeyFolderRule $r) { return $true }
+        }
+        return $false
+    } catch { return $null }
+}
+
+function Set-CgKeyFolderAudit {
+    param([string[]]$Dirs)
+    $ok = 0
+    foreach ($d in $Dirs) {
+        if (-not $d -or -not (Test-Path -LiteralPath $d -PathType Container)) { continue }
+        try {
+            if ((Test-CgKeyFolderAudited $d) -eq $true) { $ok++; continue }
+            $acl = Get-Acl -LiteralPath $d -Audit -ErrorAction Stop
+            $acl.AddAuditRule((New-CgKeyFolderRule))
+            Set-Acl -LiteralPath $d -AclObject $acl -ErrorAction Stop
+            $ok++
+        } catch { }
+    }
+    return $ok
+}
+
+# Папки ключа без правила; $null — прочитать правила нельзя
+function Get-CgKeyFolderGaps {
+    param($Files = $null)
+    $gaps = @()
+    foreach ($d in (Get-CgKeyFolders $Files)) {
+        $r = Test-CgKeyFolderAudited $d
+        if ($null -eq $r) { return $null }
+        if (-not $r) { $gaps += $d }
+    }
+    return $gaps
+}
+
+# Окно: пропуск аудита, который сторож и так закроет сам. Файл,
+# записанный браузером за последние две минуты (пересохранил, создал
+# новый профиль) или ещё ни разу не бывший под аудитом, — это работа
+# сторожа на ближайшем такте, а не «выключено». Правило, пропавшее с
+# файла, который никто не трогал, — настоящее снятие.
+function Test-CgSaclGapTransient {
+    param([string[]]$Missing, [int]$WithinSec = 120)
+    if (-not @($Missing).Count) { return $false }
+    $had = @{}
+    $f = Join-Path (Get-CgDir 'state') 'audited-files.txt'
+    try { foreach ($l in (Get-Content -LiteralPath $f -Encoding UTF8 -ErrorAction Stop)) { if ($l) { $had[$l.ToLowerInvariant()] = $true } } } catch { }
+    $now = [datetime]::UtcNow
+    foreach ($p in $Missing) {
+        if (-not $had.ContainsKey("$p".ToLowerInvariant())) { continue }
+        $w = Get-CgWriteTicks $p
+        if ($w -and ($now - [datetime]::new($w, [DateTimeKind]::Utc)).TotalSeconds -le $WithinSec) { continue }
+        return $false
+    }
+    return $true
+}
+
 function Get-CgSecLogSize {
     try { return [int64](Get-WinEvent -ListLog Security -ErrorAction Stop).MaximumSizeInBytes } catch { return $null }
 }
@@ -385,8 +493,25 @@ function Get-CgProtectParts {
         [PSCustomObject]@{ Key = 'sacl'; Core = $true
             Name = 'Под аудитом все базы cookie и паролей'
             Why  = 'Всех профилей всех браузеров. Пересозданный браузером файл и новый профиль берутся под наблюдение сами.'
-            Test = { $g = Get-CgCookieAuditGaps; if ($g.Unknown -and -not $g.Missing.Count) { $null } elseif ($g.Total -eq 0) { $false } else { -not $g.Missing.Count } }
-            Heal = { $g = Get-CgCookieAuditGaps; if ($g.Missing.Count) { $null = Set-CgCookieAuditRules $g.Missing }; $g2 = Get-CgCookieAuditGaps -Fresh; ($g2.Total -gt 0 -and -not $g2.Missing.Count) } }
+            Test = {
+                $g = Get-CgCookieAuditGaps
+                if ($g.Unknown -and -not $g.Missing.Count) { $null }
+                elseif ($g.Total -eq 0 -or $g.Missing.Count) { $false }
+                else { $kg = Get-CgKeyFolderGaps $g.Files; if ($null -eq $kg) { $true } else { -not @($kg).Count } }
+            }
+            # Файл, который браузер пересохранил прямо во время починки,
+            # снова приходит без правила — это не провал починки (так
+            # раз в час писалось «Не удалось включить»). Его вернёт такт.
+            Heal = {
+                $g = Get-CgCookieAuditGaps
+                $null = Set-CgKeyFolderAudit (Get-CgKeyFolders $g.Files)
+                if ($g.Missing.Count) { $null = Set-CgCookieAuditRules $g.Missing }
+                $g2 = Get-CgCookieAuditGaps -Fresh
+                $now = [datetime]::UtcNow
+                $left = @($g2.Missing | Where-Object { $w = Get-CgWriteTicks $_; -not $w -or ($now - [datetime]::new($w, [DateTimeKind]::Utc)).TotalSeconds -gt 15 })
+                $kg = Get-CgKeyFolderGaps $g2.Files
+                ($g2.Total -gt 0 -and -not $left.Count -and -not @($kg).Count)
+            } }
         [PSCustomObject]@{ Key = 'procaudit'; Core = $false
             Name = 'Журнал запуска программ с командной строкой'
             Why  = 'Событие 4688: что запустилось, с какими аргументами и кто его вызвал.'
@@ -458,6 +583,19 @@ function Get-CgProtectStatus {
             $src = 'none'
         }
         if ($src -eq 'local') { $note = Get-CgPartNote $p.Key }
+        # Окно с правами само видит правила и ловило мгновение между
+        # «браузер пересохранил файл» и тактом сторожа: плитка горела
+        # «Выключено» почти постоянно, хотя сторож держал всё под
+        # аудитом. Такой пропуск — работа сторожа, а не выключение:
+        # просим его не ждать такта и говорим, что происходит.
+        if ($p.Key -eq 'sacl' -and $v -eq $false -and $src -eq 'local' -and -not $LocalOnly) {
+            $g = $script:CgGapCache
+            if ($g -and @($g.Missing).Count -and (Test-CgGuardAlive) -and (Test-CgSaclGapTransient @($g.Missing))) {
+                $null = Send-CgHealRequest
+                $v = $true
+                $note = '{0} из {1} баз под аудитом: браузер только что пересохранил {2} — сторож возвращает правило' -f ($g.Total - @($g.Missing).Count), $g.Total, (@($g.Missing | ForEach-Object { Split-Path -Leaf $_ }) -join ', ')
+            }
+        }
         $out += [PSCustomObject]@{ Key = $p.Key; Name = $p.Name; Why = $p.Why; Core = $p.Core; On = $v; CanHeal = [bool]$p.Heal
                                    Source = $src; Note = $note; Age = $age; Admin = $admin }
     }
@@ -488,7 +626,16 @@ function Get-CgPartNote {
             }
             'alive' {
                 $gi = Get-CgGuardInfo
-                if ($gi.Alive) { return ('отметился {0} с назад' -f [int]$gi.Age) }
+                if ($gi.Alive) {
+                    $s = 'отметился {0} с назад' -f [int]$gi.Age
+                    # Жив — ещё не значит успевает: под пачкой запусков
+                    # сторож может разбирать журнал с опозданием
+                    $rep = Read-CgProtectReport
+                    if ($rep -and $rep.Load -and [int]$rep.Load.LagSec -ge 30) {
+                        $s += "`n" + ('не успевает за журналом: отставание {0} с' -f [int]$rep.Load.LagSec)
+                    }
+                    return $s
+                }
             }
         }
     } catch { }
@@ -617,6 +764,7 @@ function Read-CgProtectReport {
             At = $at; Age = $age; Pid = [int]$j.Pid; App = "$($j.App)"; Reason = "$($j.Reason)"
             AutoProtect = [bool]$j.AutoProtect; Parts = $parts
             Files = @($j.Files); Healed = @($j.Healed); KeyReaudits = [int]$j.KeyReaudits
+            Load = $(if ($j.PSObject.Properties['Load']) { $j.Load } else { $null })
         }
     } catch { return $null }
 }
