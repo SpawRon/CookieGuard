@@ -34,8 +34,11 @@ function Save-LikeBrowser([string]$Dir) {
     $tmp = Join-Path $Dir ('Local State~RF' + [guid]::NewGuid().ToString('N').Substring(0, 6) + '.TMP')
     [IO.File]::WriteAllText($tmp, '{"os_crypt":{"encrypted_key":"' + [guid]::NewGuid() + '"}}')
     # Chrome (base::ReplaceFile) зовёт ReplaceFile с REPLACEFILE_IGNORE_MERGE_ERRORS:
-    # не сумев перенести правила аудита, он не отказывает, а молча их теряет
-    [IO.File]::Replace($tmp, $target, $null, $true)
+    # не сумев перенести правила аудита, он не отказывает, а молча их теряет.
+    # Без резервной копии — [NullString]::Value: просто $null PowerShell
+    # передаёт в .NET как пустую строку, и Replace отказывает «path is not
+    # of a legal form».
+    [IO.File]::Replace($tmp, $target, [NullString]::Value, $true)
     return $target
 }
 try {
