@@ -1,5 +1,22 @@
 # Changelog
 
+## 3.4.2 — 2026-11-29
+
+### The guard reads only new events
+3.4.1's load report named the slow part right away. In three minutes running, reading the
+Security log took 17–19 s per pass, while every other part stayed around a second.
+
+- The guard asked for "records with a number above N, oldest first". The event log service can't
+  jump to N: it reads the log from the very beginning. Here that meant the whole 256 MB Security
+  log on every pass, about 1 s normally and 17–19 s when the file wasn't in memory.
+- Now it keeps a bookmark at the last event it handled and reads straight on from there, so a
+  pass costs as much as the number of new events. On the 9 MB System log that's 9 ms instead of
+  38 ms, and the old way grows with log size. If the bookmark has rotated out of the log, the
+  guard falls back to the old query once.
+- The copy sweep (once a minute over Temp, Downloads, Documents, Desktop, ProgramData) compares
+  names before creating any file objects: 0.9 s instead of 2.1 s with the same 271 finds, and it
+  no longer follows folder links.
+
 ## 3.4.1 — 2026-11-29
 
 ### CookieGuard no longer alarms about itself
