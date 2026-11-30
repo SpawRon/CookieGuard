@@ -82,6 +82,7 @@ $script:LastDefenderOk = $true
 $script:LastAuditOk = $true
 $script:HealFailedAt = @{}
 $script:HealFails = @{}
+$script:KeyDirSeen = @{}
 $script:FirstWatch = $true
 $script:AutoProtectOn = $false
 # Последние починки — их видно в окне на странице «Защита»
@@ -102,7 +103,16 @@ function Watch-Defenses {
         # Этот же обход отвечает и проверке части «sacl» ниже (кэш на 5 с).
         $lostSacl = @()
         try { $g0 = Get-CgCookieAuditGaps -Fresh; if ($g0.Missing.Count) { $lostSacl = @(Get-CgCookieAuditLost $g0.Missing) } } catch { }
-        foreach ($f in (Repair-CgProtection)) {
+        # Правило на папке ключа (3.4): пропало с папки, где мы его уже
+        # видели, — сняли; папки, где его ещё не было (первый запуск на
+        # 3.4, новый браузер), — первое включение
+        try {
+            $kg0 = Get-CgKeyFolderGaps $g0.Files
+            foreach ($d in @($kg0)) { if ($d -and $script:KeyDirSeen[$d.ToLowerInvariant()]) { $lostSacl += $d } }
+        } catch { }
+        $repaired = @(Repair-CgProtection)
+        try { $gc = Get-CgCookieAuditGaps; foreach ($d in (Get-CgKeyFolders $gc.Files)) { if ((Test-CgKeyFolderAudited $d) -eq $true) { $script:KeyDirSeen[$d.ToLowerInvariant()] = $true } } } catch { }
+        foreach ($f in $repaired) {
             if ($f.Key -eq 'sacl' -and $f.Ok -and -not $lostSacl.Count) {
                 Write-CgLog 'INFO' 'Под аудит взяты новые файлы браузеров (браузер пересохранил файл, новый профиль, ключ шифрования или приманка)'
                 Add-CgHealLog $f.Key $f.Name $true $false 'новые или пересохранённые браузером файлы'
@@ -168,6 +178,7 @@ function Watch-Defenses {
         $null = Write-CgProtectReport -Reason $Reason -CodeStamp $codeStamp -Healed @($script:HealLog) -Extra @{
             KeyReaudits = $script:CgKeyReaudits
             HealFails   = @($script:HealFails.Keys)
+            Load        = $(if ($state) { Pop-CgLoad $state } else { $null })
         }
     } catch { Write-CgLog 'WARN' ("Отчёт о защите не записан: $($_.Exception.Message)") }
 }
@@ -230,6 +241,15 @@ function Write-CgHeartbeat {
 Write-CgHeartbeat
 
 $state = New-CgMonitorState -Persist
+
+# Старое наследуемое правило аудита на папках профилей (до 3.4) —
+# снять один раз и отдельным процессом: Windows проводит снятие по
+# всем файлам профилей, и цикл сторожа ждать этого не должен.
+try {
+    if (-not (Test-Path -LiteralPath (Join-Path (Get-CgDir 'state') 'dir-audit-clean.txt'))) {
+        Start-Process (Get-CgPsExe) -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$(Join-Path $PSScriptRoot 'Clean-DirAudit.ps1')`"", '-Quiet'
+    }
+} catch { }
 $script:KeyLoggedAt = [datetime]::MinValue
 $lastWatch = (Get-Date).AddMinutes(-5)
 $lastBeat = Get-Date

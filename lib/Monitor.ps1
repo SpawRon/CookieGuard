@@ -105,9 +105,40 @@ function New-CgMonitorState {
             'onedrive.exe' = 'OneDrive'
         }
         Counters     = [PSCustomObject]@{ Crit = 0; Warn = 0; Note = 0; Ok = 0; Events = 0 }
+        Load         = (New-CgLoad)
     }
     Update-CgMonitorTargets $st
     return $st
+}
+
+# Нагрузка на опрос: сколько событий журнала и новых процессов
+# разобрано, сколько длился самый долгий проход, отстаёт ли сторож от
+# журнала. Сторож кладёт это в свой отчёт раз в минуту и обнуляет —
+# так из окна видно, успевает ли он, а не только жив ли.
+function New-CgLoad {
+    [PSCustomObject]@{ Since = Get-Date; Passes = 0; TotalMs = 0; MaxMs = 0; EvAccess = 0; EvProc = 0; NewProcs = 0; Behind = 0; LagSec = 0 }
+}
+
+function Pop-CgLoad {
+    param($State)
+    if (-not $State -or -not $State.PSObject.Properties['Load']) { return $null }
+    $l = $State.Load
+    $min = [math]::Max(((Get-Date) - $l.Since).TotalMinutes, 0.01)
+    $o = [ordered]@{
+        Minutes   = [math]::Round($min, 1)
+        Passes    = $l.Passes
+        AvgMs     = $(if ($l.Passes) { [int]($l.TotalMs / $l.Passes) } else { 0 })
+        MaxMs     = $l.MaxMs
+        AccessMin = [int]($l.EvAccess / $min)
+        ProcMin   = [int]($l.EvProc / $min)
+        NewProcs  = $l.NewProcs
+        Behind    = $l.Behind
+        LagSec    = $l.LagSec
+    }
+    $lag = $l.LagSec
+    $State.Load = New-CgLoad
+    $State.Load.LagSec = $lag
+    return [PSCustomObject]$o
 }
 
 function New-CgEvent {
@@ -142,23 +173,66 @@ function Get-CgEvData {
     return $h
 }
 
+# ------------------------------------------------------------
+#  Снимок таблицы процессов
+#
+#  Раньше каждый новый процесс стоил до семи точечных запросов к WMI
+#  (сам процесс и предки по одному): ~49 мс на запрос, ~190 мс на
+#  процесс. Весь список целиком — 56 мс на 414 процессов. Пачка
+#  безголового Chrome или сессии Claude (десятки процессов за секунды)
+#  останавливала цикл сторожа на десятки секунд: ключ шифрования
+#  возвращался под аудит не за полторы секунды, а за минуту, отметка
+#  «жив» и перекличка агентов не писались, и наблюдатель перезапускал
+#  сторожа по нескольку раз в час (29.11.2026 — семь раз). Теперь один
+#  снимок на проход опроса, предки — из него же.
+# ------------------------------------------------------------
+$script:CgProcSnap = $null
+$script:CgProcSnapAt = [datetime]::MinValue
+
+function Get-CgProcSnapshot {
+    param([switch]$Fresh, [int]$MaxAgeMs = 1000)
+    if (-not $Fresh -and $script:CgProcSnap -and ((Get-Date) - $script:CgProcSnapAt).TotalMilliseconds -lt $MaxAgeMs) { return $script:CgProcSnap }
+    $t = @{}
+    foreach ($p in (Get-CimInstance Win32_Process -ErrorAction SilentlyContinue)) { $t[[int]$p.ProcessId] = $p }
+    $script:CgProcSnap = $t
+    $script:CgProcSnapAt = Get-Date
+    return $t
+}
+
+# Процесс из снимка. Нет в снимке — снимок, возможно, старше процесса:
+# берём новый (не чаще раза в 150 мс). Нет и там — процесс уже вышел.
+function Get-CgSnapProc {
+    param([int]$ProcId)
+    $tbl = Get-CgProcSnapshot
+    $p = $tbl[$ProcId]
+    if (-not $p -and ((Get-Date) - $script:CgProcSnapAt).TotalMilliseconds -gt 150) {
+        $tbl = Get-CgProcSnapshot -Fresh
+        $p = $tbl[$ProcId]
+    }
+    return $p
+}
+
+# Путь к программе из её командной строки — когда WMI пути не отдаёт.
+# Окно без прав администратора не видит путь процессов SYSTEM и других
+# пользователей (наблюдатель CookieGuard, задачи планировщика), а
+# командную строку видит. Берём первое слово, только если это полный
+# путь к существующему файлу.
+function Get-CgPathFromCommand {
+    param([string]$CommandLine)
+    $c = "$CommandLine".Trim()
+    if (-not $c) { return '' }
+    $first = ''
+    if ($c -match '^"([^"]+)"') { $first = $matches[1] } elseif ($c -match '^(\S+)') { $first = $matches[1] }
+    if ($first -notmatch '^[A-Za-z]:\\' -or $first -notmatch '(?i)\.(exe|com)$') { return '' }
+    if (Test-Path -LiteralPath $first -PathType Leaf) { return $first }
+    return ''
+}
+
 function Get-CgLiveProc {
     param([int]$ProcId)
-    $p = Get-CimInstance Win32_Process -Filter "ProcessId=$ProcId" -ErrorAction SilentlyContinue
+    $p = Get-CgSnapProc $ProcId
     if (-not $p) { return $null }
-    # Предки по одному запросу на ступень: весь список процессов на
-    # каждое событие обходился бы дороже, чем пять точечных вопросов.
-    $tbl = @{ ([int]$ProcId) = $p }
-    $cur = $p
-    for ($i = 0; $i -lt 6; $i++) {
-        $ppid = [int]$cur.ParentProcessId
-        if ($ppid -le 4 -or $tbl.ContainsKey($ppid)) { break }
-        $pp = Get-CimInstance Win32_Process -Filter "ProcessId=$ppid" -ErrorAction SilentlyContinue
-        if (-not $pp) { break }
-        $tbl[$ppid] = $pp
-        $cur = $pp
-    }
-    $anc = @(Get-CgAncestors $tbl ([int]$ProcId))
+    $anc = @(Get-CgAncestors (Get-CgProcSnapshot) ([int]$ProcId))
     $parentName = ''; $parentPath = ''
     if ($anc.Count) { $parentName = $anc[0].Name; $parentPath = $anc[0].Path }
     # Только что созданный процесс WMI иногда отдаёт без пути: образ
@@ -166,6 +240,7 @@ function Get-CgLiveProc {
     # образ», и PowerShell, запущенный Claude, звенел как вор.
     $exe = "$($p.ExecutablePath)"
     if (-not $exe) { try { $exe = "$((Get-Process -Id $ProcId -ErrorAction Stop).Path)" } catch { } }
+    if (-not $exe) { $exe = Get-CgPathFromCommand "$($p.CommandLine)" }
     return [PSCustomObject]@{
         Id = $ProcId; Name = $p.Name; Path = (Get-CgNormPath $exe)
         CommandLine = $p.CommandLine; ParentId = [int]$p.ParentProcessId
@@ -689,7 +764,8 @@ function Get-CgNetProc {
         try { $path = "$($p.Path)" } catch { }
     } catch { return $null }
     if (-not $path) {
-        try { $path = Get-CgNormPath "$((Get-CimInstance Win32_Process -Filter "ProcessId=$ProcId" -ErrorAction Stop).ExecutablePath)" } catch { }
+        $sp = Get-CgSnapProc $ProcId
+        if ($sp) { $path = Get-CgNormPath "$($sp.ExecutablePath)" }
     }
     $c = [PSCustomObject]@{ Name = $name; Path = $path }
     $State.NetProcs[$ProcId] = $c
@@ -969,6 +1045,17 @@ function Invoke-CgMonitorPoll {
     param($State, [switch]$NoProcWatch, [string]$Source = '')
     $out = New-Object System.Collections.ArrayList
 
+    # Проход опроса не длиннее нескольких секунд. Что не успели —
+    # разбираем на следующем такте: события журнала — с того же номера,
+    # новые процессы не отмечаем известными. Ничего не теряется, а цикл
+    # сторожа между проходами успевает отметиться «жив», вернуть ключ
+    # шифрования под аудит и ответить окну.
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $budgetMs = 4000
+    $behind = $false
+    $load = $null
+    if ($State.PSObject.Properties['Load']) { $load = $State.Load }
+
     foreach ($r in @($State.Pending)) { $null = $out.Add($r) }
     $State.Pending.Clear()
 
@@ -993,25 +1080,33 @@ function Invoke-CgMonitorPoll {
             else { Set-CgAgentTick $State 'audit' $false 'журнал безопасности недоступен' }
         }
         if ($evts) {
-            foreach ($e in @($evts)) {
+            $evts = @($evts)
+            if ($evts.Count -ge 500) { $behind = $true }
+            $lastAt = $null
+            foreach ($e in $evts) {
+                if ($sw.ElapsedMilliseconds -gt $budgetMs) { $behind = $true; break }
                 if ([int64]$e.RecordId -gt $State.LastRecordId) { $State.LastRecordId = [int64]$e.RecordId }
-                if ($e.Id -eq 4688) { $r = Resolve-CgProcCreateEvent $State $e }
-                else { $r = Resolve-CgAccessEvent $State $e }
+                $lastAt = $e.TimeCreated
+                if ($e.Id -eq 4688) { $r = Resolve-CgProcCreateEvent $State $e; if ($load) { $load.EvProc++ } }
+                else { $r = Resolve-CgAccessEvent $State $e; if ($load) { $load.EvAccess++ } }
                 if ($r) { $null = $out.Add($r) }
             }
+            if ($load -and $behind -and $lastAt) { $load.LagSec = [int]((Get-Date) - $lastAt).TotalSeconds }
         }
     } catch { }
 
     # новые процессы
     if (-not $NoProcWatch) {
         $now = @{}
-        foreach ($p in (Get-CimInstance Win32_Process -ErrorAction SilentlyContinue)) {
-            $procId = [int]$p.ProcessId
+        $tbl = Get-CgProcSnapshot -Fresh
+        foreach ($procId in @($tbl.Keys)) {
+            if ($State.KnownPids.ContainsKey($procId)) { $now[$procId] = $true; continue }
+            # не успели — не отмечаем известным: разберём на следующем такте
+            if ($sw.ElapsedMilliseconds -gt ($budgetMs + 2000)) { $behind = $true; continue }
             $now[$procId] = $true
-            if (-not $State.KnownPids.ContainsKey($procId)) {
-                $r = Resolve-CgNewProcess $State $procId
-                if ($r) { $null = $out.Add($r) }
-            }
+            if ($load) { $load.NewProcs++ }
+            $r = Resolve-CgNewProcess $State $procId
+            if ($r) { $null = $out.Add($r) }
         }
         $State.KnownPids = $now
     }
@@ -1032,6 +1127,14 @@ function Invoke-CgMonitorPoll {
     if ($State.Persist -and ((Get-Date) - $State.HouseAt).TotalHours -ge 24) {
         $State.HouseAt = Get-Date
         Invoke-CgHousekeeping
+    }
+
+    if ($load) {
+        $ms = [int]$sw.ElapsedMilliseconds
+        $load.Passes++
+        $load.TotalMs += $ms
+        if ($ms -gt $load.MaxMs) { $load.MaxMs = $ms }
+        if ($behind) { $load.Behind++ } else { $load.LagSec = 0 }
     }
 
     foreach ($r in $out) {

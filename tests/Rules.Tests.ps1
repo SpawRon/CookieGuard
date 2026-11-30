@@ -324,5 +324,59 @@ Check 'pref read back' ((Get-CgPref 'Lang') -eq 'en')
 Check 'language follows the personal pref' ((Get-CgLang) -eq 'en')
 Check 'missing pref falls back to default' ((Get-CgPref 'NoSuch' 'd') -eq 'd')
 
+'--- guard loop: one process snapshot instead of WMI per ancestor (3.4)'
+$snap = Get-CgProcSnapshot -Fresh
+Check 'snapshot has this process' ($snap.ContainsKey([int]$PID))
+$me = Get-CgLiveProc $PID
+$myParent = [int](Get-CimInstance Win32_Process -Filter "ProcessId=$PID").ParentProcessId
+Check 'live proc from snapshot: path' ($me -and $me.Path -like '*powershell*.exe') "$($me.Path)"
+Check 'live proc from snapshot: parent same as WMI says' ($me.ParentId -eq $myParent) "$($me.ParentId) vs $myParent"
+Check 'live proc: gone process -> null' ($null -eq (Get-CgLiveProc 999999))
+$sw = [Diagnostics.Stopwatch]::StartNew()
+$all = @($snap.Keys | Select-Object -First 60)
+foreach ($x in $all) { $null = Get-CgLiveProc $x }
+Check '60 lookups under 3 s (were ~11 s)' ($sw.ElapsedMilliseconds -lt 3000) "$($sw.ElapsedMilliseconds) ms"
+Check 'path from command: quoted' ((Get-CgPathFromCommand ('"{0}" -NoProfile' -f (Get-CgPsExe))) -eq (Get-CgPsExe))
+Check 'path from command: bare name is not a path' ((Get-CgPathFromCommand 'powershell.exe -c 1') -eq '')
+Check 'path from command: missing file' ((Get-CgPathFromCommand 'C:\nope\x.exe -a') -eq '')
+$ld = [PSCustomObject]@{ Load = (New-CgLoad) }
+$ld.Load.Passes = 4; $ld.Load.TotalMs = 400; $ld.Load.MaxMs = 250; $ld.Load.LagSec = 42
+$lp = Pop-CgLoad $ld
+Check 'load: average and max' ($lp.AvgMs -eq 100 -and $lp.MaxMs -eq 250) "$($lp.AvgMs) $($lp.MaxMs)"
+Check 'load: counters reset, lag kept' ($ld.Load.Passes -eq 0 -and $ld.Load.LagSec -eq 42)
+
+'--- own processes: scripts\ path (3.4)'
+$ps = Get-CgPsExe
+$sd = Join-Path (Get-CgRoot) 'scripts'
+$wd = '"{0}" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{1}\Watchdog.ps1"' -f $ps, $sd
+Check 'own watchdog from scheduler' (Test-CgOwnTaskProcess 'powershell.exe' $wd 'svchost.exe')
+Check 'own guard with -AutoNeutralize' (Test-CgOwnTaskProcess 'powershell.exe' ('"{0}" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{1}\Guard-Service.ps1" -AutoNeutralize' -f $ps, $sd) 'svchost.exe')
+Check 'cleanup started by the guard' (Test-CgOwnTaskProcess 'powershell.exe' ('{0} -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{1}\Clean-DirAudit.ps1" -Quiet' -f $ps, $sd) 'powershell.exe')
+Check 'watchdog started by powershell is not ours' (-not (Test-CgOwnTaskProcess 'powershell.exe' $wd 'powershell.exe'))
+Check 'other script in scripts\ is not ours' (-not (Test-CgOwnTaskProcess 'powershell.exe' ($wd -replace 'Watchdog', 'Evil') 'svchost.exe'))
+$own = Measure-CgProcessRisk ([PSCustomObject]@{ Id = 9; Name = 'powershell.exe'; Path = ''; CommandLine = $wd; ParentName = 'svchost.exe'; ParentPath = ''; Ancestors = @(); Risk = 0; Reasons = @() })
+Check 'own watchdog scores 0' ($own.Risk -eq 0) "$($own.Risk) $($own.Reasons -join '; ')"
+$blind = Measure-CgProcessRisk ([PSCustomObject]@{ Id = 9; Name = 'x.exe'; Path = ''; CommandLine = ''; ParentName = 'svchost.exe'; ParentPath = ''; Ancestors = @(); Risk = 0; Reasons = @() })
+if (Test-CgAdmin) { Check 'empty path with rights: hides image' (@($blind.Reasons | Where-Object { $_ -like '*скрывает образ*' }).Count -eq 1) }
+else { Check 'empty path without rights: not "hides image"' (-not @($blind.Reasons | Where-Object { $_ -like '*скрывает образ*' }).Count) ($blind.Reasons -join '; ') }
+
+'--- audit: key folder rule and transient gaps (3.4)'
+$kr = New-CgKeyFolderRule
+Check 'key folder rule: files only, not deeper, not the folder' (Test-CgKeyFolderRule $kr)
+Check 'key folder rule: same rights as file rules' ($kr.FileSystemRights -eq $script:CgAuditRights)
+$oldRule = New-Object System.Security.AccessControl.FileSystemAuditRule((New-Object System.Security.Principal.SecurityIdentifier 'S-1-1-0'), [System.Security.AccessControl.FileSystemRights]'CreateFiles, Delete', [System.Security.AccessControl.InheritanceFlags]'ObjectInherit', [System.Security.AccessControl.PropagationFlags]::None, [System.Security.AccessControl.AuditFlags]::Success)
+Check 'old pre-3.4 dir rule is not the key folder rule' (-not (Test-CgKeyFolderRule $oldRule))
+$kf = @(Get-CgKeyFolders @([PSCustomObject]@{ Path = 'C:\U\Chrome\User Data\Local State' }, [PSCustomObject]@{ Path = 'C:\U\Chrome\User Data\Default\Network\Cookies' }, [PSCustomObject]@{ Path = 'C:\F\prof\logins.json' }))
+Check 'key folders: User Data and Firefox profile only' (($kf -join '|') -eq 'C:\F\prof|C:\U\Chrome\User Data') ($kf -join '|')
+$tg = Join-Path $work 'tg'; New-Item -ItemType Directory -Force $tg | Out-Null
+$fresh = Join-Path $tg 'Local State'; $old = Join-Path $tg 'Cookies'; $newp = Join-Path $tg 'New'
+foreach ($x in $fresh, $old, $newp) { [IO.File]::WriteAllText($x, 'x') }
+[IO.File]::SetLastWriteTime($old, (Get-Date).AddHours(-1))
+@($fresh, $old) | Set-Content -LiteralPath (Join-Path (Get-CgDir 'state') 'audited-files.txt') -Encoding UTF8
+Check 'gap on a file the browser just re-saved: transient' (Test-CgSaclGapTransient @($fresh))
+Check 'gap on a file never audited yet: transient' (Test-CgSaclGapTransient @($newp))
+Check 'gap on an untouched audited file: real' (-not (Test-CgSaclGapTransient @($old)))
+Check 'one real gap among transient ones: real' (-not (Test-CgSaclGapTransient @($fresh, $old)))
+
 "`nfailures: $fail"
 exit $fail

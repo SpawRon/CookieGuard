@@ -1,5 +1,58 @@
 # Changelog
 
+## 3.4.0 — 2026-11-29
+
+### "Cookie and password databases" stays on
+The tile kept dropping to "Off" minutes after "Fix", and had never been stable. The guard's own
+report said 21 of 21 the whole time. Two causes, both fixed at the root.
+
+- **The key no longer loses its audit rule.** Chrome, Edge and Brave save `Local State` (the key
+  that decrypts cookies) by writing a temporary file and swapping it in with `ReplaceFile`, which
+  carries over permissions but not audit rules. On this machine that happened every ~18 seconds;
+  the guard put the rule back on its next tick, and between the save and the tick the key could
+  be read without a trace. The rule now also sits on the `User Data` folder, for the files directly
+  in it only: the swapped-in file is born audited. Profile folders are untouched, so their
+  thousands of files do not flood the security log. Firefox's `logins.json` is saved the same way,
+  and its profile folder gets the same rule. CI now runs a Chrome-style save with and without
+  the folder rule (`tests\KeyAudit.Tests.ps1`).
+- **The window no longer calls the guard's work "off".** A window with administrator rights
+  read the rules itself and caught the moment between "the browser re-saved a file" and the
+  guard's tick. A file the browser wrote in the last two minutes, or one that was never audited
+  yet, now reads "the browser just re-saved it, the guard is putting the rule back", and the window
+  asks the guard to do it now. A rule missing from a file nobody touched is still "Off".
+- "Fix" no longer logs "Could not enable" once an hour when the browser re-saves a file in the
+  middle of the fix.
+
+### The guard stops freezing
+The watchdog restarted the guard up to seven times an hour ("agents are silent", "heartbeat
+lost"). Every new process cost the guard up to seven separate WMI queries, about 190 ms. A burst
+of processes (headless Chrome for screenshots, Claude sessions, builds: dozens in a few seconds)
+stopped its loop for tens of seconds. The heartbeat, the agent roll-call and the 1.5-second key
+watch all stalled with it.
+
+- One process-table snapshot per pass (56 ms for 414 processes); ancestors come from the same
+  snapshot. 60 lookups take well under a second instead of 11.
+- A pass is capped at a few seconds. Whatever is left over (log events, new processes) is picked up
+  on the next pass from where it stopped; nothing is skipped.
+- The guard reports its load once a minute: passes, average and longest pass, log events and new
+  processes per minute, how far behind the log it is. The "Guard alive" tile says when it is
+  falling behind.
+- Before 3.4, `Install-Audit` put an inherited "write and delete" rule on every profile folder,
+  and it spread to the cache, history and LevelDB files. Every file the browser created or
+  deleted wrote a security-log event that the guard had to page through. The guard now removes that
+  rule once, in a separate process (`scripts\Clean-DirAudit.ps1`), and the installer no longer sets it.
+
+### False alarms
+- **CookieGuard's own watchdog as "suspicious PowerShell".** Since 3.1 the scripts live in
+  `scripts\`, but the check that recognises our own scheduled tasks still looked in the program
+  root.
+- **"The process hides its image"** for any SYSTEM process seen from a window without
+  administrator rights. Windows does not give such a window those paths. The path now comes from
+  the command line, and "hides" is only said where it could have been seen.
+- **"Browser is listening on port N"** for a headless Chrome that had already exited by the time
+  its command line was read. A browser that is gone gives nothing away; its launch is judged from
+  the process log, together with its profile.
+
 ## 3.3.1 — 2026-11-29
 
 ### Trust for autostart entries

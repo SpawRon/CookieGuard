@@ -372,7 +372,17 @@ function Invoke-CgDebugPortCheck {
         $State.Seen["dbgpid|$($p.Id)"] = $true
         $path = ''; try { $path = $p.Path } catch { }
         $cmd = ''
-        try { $cmd = "$((Get-CimInstance Win32_Process -Filter "ProcessId=$($p.Id)" -ErrorAction Stop).CommandLine)" } catch { }
+        $sp = Get-CgSnapProc ([int]$p.Id)
+        if ($sp) { $cmd = "$($sp.CommandLine)" }
+        # Команды нет, потому что браузер уже вышел: безголовый Chrome
+        # автотеста живёт секунды, и порт видели, а спросить уже некого.
+        # Вышедший браузер ничего не отдаст; сам запуск разобран по
+        # журналу запуска программ вместе с профилем.
+        if (-not $cmd) {
+            $gone = $true
+            try { $gone = (Get-Process -Id $p.Id -ErrorAction Stop).HasExited } catch { $gone = $true }
+            if ($gone) { continue }
+        }
         $sev = 'WARN'; $title = 'Браузер слушает порт {0}: {1}' -f $l.LocalPort, $n; $why = ''
         if ($cmd) {
             $started = Get-Date; try { $started = $p.StartTime } catch { }

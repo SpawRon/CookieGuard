@@ -28,6 +28,12 @@ jobs:
           for f in $(find adblock -name '*.json'); do node -e "JSON.parse(require('fs').readFileSync('$f','utf8'))" || exit 1; done
           for f in adblock/*.js; do node --check "$f" || exit 1; done
 
+      - name: Key audit survives a browser-style save
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File tests\KeyAudit.Tests.ps1
+          if ($LASTEXITCODE) { exit 1 }
+
       - name: Launcher compiles
         shell: powershell
         run: |
