@@ -378,5 +378,39 @@ Check 'gap on a file never audited yet: transient' (Test-CgSaclGapTransient @($n
 Check 'gap on an untouched audited file: real' (-not (Test-CgSaclGapTransient @($old)))
 Check 'one real gap among transient ones: real' (-not (Test-CgSaclGapTransient @($fresh, $old)))
 
+'--- own processes changing permissions on the databases (3.4.1)'
+. (Join-Path $Root 'lib\Agents.ps1')
+$gr = Get-CgRoot
+Check 'own script command: guard' (Test-CgOwnScriptCommand ('"{0}" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{1}\scripts\Guard-Service.ps1"' -f (Get-CgPsExe), $gr))
+Check 'own script command: cleanup, unquoted exe' (Test-CgOwnScriptCommand ('{0} -NoProfile -File "{1}\scripts\Clean-DirAudit.ps1" -Quiet' -f (Get-CgPsExe), $gr))
+Check 'own script command: window' (Test-CgOwnScriptCommand ('powershell.exe -STA -File "{0}\CookieGuard.ps1"' -f $gr))
+Check 'own script command: launcher exe' (Test-CgOwnScriptCommand ('"{0}\CookieGuard.exe"' -f $gr))
+Check 'not own: script elsewhere with the same name' (-not (Test-CgOwnScriptCommand 'powershell.exe -File "C:\Temp\scripts\Guard-Service.ps1"'))
+Check 'not own: script in a subfolder of scripts' (-not (Test-CgOwnScriptCommand ('powershell.exe -File "{0}\scripts\x\evil.ps1"' -f $gr)))
+$os = New-CgMonitorState
+$cf = 'C:\Users\x\AppData\Local\Google\Chrome\User Data\Profile 6\Network\Cookies'
+$os.WatchMap[$cf.ToLowerInvariant()] = [PSCustomObject]@{ Path = $cf; Browser = 'Chrome'; IsCanary = $false }
+function New-FakeAccess($ProcId, $List, $Mask) {
+    $x = '<Event xmlns="http://schemas.microsoft.com/win/2004/08/events/event"><EventData>' +
+         "<Data Name=`"ObjectName`">$cf</Data><Data Name=`"ProcessName`">$(Get-CgPsExe)</Data>" +
+         ('<Data Name="ProcessId">0x{0:x}</Data><Data Name="AccessList">{1}</Data><Data Name="AccessMask">{2}</Data>' -f $ProcId, $List, $Mask) +
+         '</EventData></Event>'
+    $o = [PSCustomObject]@{ Id = 4663; RecordId = 1; TimeCreated = Get-Date }
+    $o | Add-Member ScriptMethod ToXml ([scriptblock]::Create("'" + $x.Replace("'", "''") + "'"))
+    return $o
+}
+$os.OwnPids[25888] = Get-Date
+Check 'own pid (exited cleanup): permission change is silent' ($null -eq (Resolve-CgAccessEvent $os (New-FakeAccess 25888 '%%1539' '0x40000')))
+Check 'this process: permission change is silent' ($null -eq (Resolve-CgAccessEvent $os (New-FakeAccess $PID '%%1539' '0x40000')))
+$rd = Resolve-CgAccessEvent $os (New-FakeAccess 25888 '%%4416' '0x1')
+Check 'own pid reading the contents still alerts' ($rd -and $rd.Severity -in @('WARN', 'CRIT')) "$($rd.Severity)"
+$os.Seen.Clear()   # тревоги склеиваются по программе и файлу — здесь та же powershell.exe
+$st = Resolve-CgAccessEvent $os (New-FakeAccess 31337 '%%1539' '0x40000')
+Check 'stranger changing permissions still reported' ($st -and $st.Severity -eq 'WARN') "$($st.Severity) $($st.Title)"
+$ld2 = [PSCustomObject]@{ Load = (New-CgLoad) }
+Add-CgStage $ld2.Load 'net' 300; Add-CgStage $ld2.Load 'agent:inject' 9000; Add-CgStage $ld2.Load 'net' 100
+$lp2 = Pop-CgLoad $ld2
+Check 'stages: max per stage, slowest first' ((@($lp2.Stages.Keys)[0] -eq 'agent:inject') -and $lp2.Stages['net'] -eq 300) (($lp2.Stages.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ' ')
+
 "`nfailures: $fail"
 exit $fail

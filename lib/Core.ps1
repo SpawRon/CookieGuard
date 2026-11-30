@@ -14,7 +14,7 @@ $script:HashCache = @{}
 # Версия программы. Та же строка стоит в scripts\Install.ps1 ($Version):
 # её видно в «Приложениях и возможностях», а эту — в окне и в отчёте
 # сторожа, по ней окно понимает, с каким сторожем говорит.
-$script:CgAppVersion = '3.4.0'
+$script:CgAppVersion = '3.4.1'
 
 # ---------- базовое ----------
 
@@ -714,6 +714,19 @@ function Test-CgOwnTaskProcess {
     if ("$CommandLine" -notmatch $re) { return $false }
     # Задачи запускает планировщик (svchost); сторож сам — только уборку
     return ($pn -eq 'svchost.exe' -or $matches[1] -eq 'Clean-DirAudit')
+}
+
+# Команда запускает сам CookieGuard из его папки: сценарий из scripts\,
+# окно CookieGuard.ps1 или CookieGuard.exe. Папка программы — в Program
+# Files, писать туда может только администратор, так что выдать себя
+# за CookieGuard этим путём без прав нельзя.
+function Test-CgOwnScriptCommand {
+    param([string]$CommandLine)
+    $c = "$CommandLine".Trim()
+    if (-not $c) { return $false }
+    $root = [regex]::Escape((Get-CgRoot))
+    if ($c -match ('(?i)\s-File\s+"?{0}\\(scripts\\[\w-]+|CookieGuard)\.ps1"?(\s|$)' -f $root)) { return $true }
+    return ($c -match ('(?i)^"?{0}\\CookieGuard\.exe"?(\s|$)' -f $root))
 }
 
 # ---------- оценка риска ----------

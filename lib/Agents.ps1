@@ -269,6 +269,11 @@ function Resolve-CgProcCreateEvent {
     $procId = 0
     if ($d['NewProcessId']) { try { $procId = [Convert]::ToInt32($d['NewProcessId'], 16) } catch { } }
 
+    # Свой процесс (сторож, уборка, установщик аудита) запоминаем по
+    # номеру: он может выйти раньше, чем дойдёт очередь до событий о
+    # том, что он делал с базами (Resolve-CgAccessEvent).
+    if ($procId -and $State.PSObject.Properties['OwnPids'] -and (Test-CgOwnScriptCommand $cmd)) { $State.OwnPids[$procId] = Get-Date }
+
     $sev = ''; $title = ''; $why = ''; $agent = ''
 
     # отладочный порт браузера: обход шифрования cookie без чтения файла
@@ -480,10 +485,16 @@ function Invoke-CgAgentsPoll {
         }
         Set-CgAgentTick $State 'canary' ([bool]$files.Count) ('приманок: ' + $files.Count)
     }
-    if (Test-CgAgentDue $State 'debug')  { $out += @(Invoke-CgDebugPortCheck $State) }
-    if (Test-CgAgentDue $State 'inject') { $out += @(Invoke-CgInjectionSweep $State) }
-    if (Test-CgAgentDue $State 'vss')    { $out += @(Invoke-CgShadowCheck $State) }
-    if (Test-CgAgentDue $State 'key')    { Invoke-CgKeyCheck $State }
+    $ld = $null
+    if ($State.PSObject.Properties['Load']) { $ld = $State.Load }
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    if (Test-CgAgentDue $State 'debug')  { $out += @(Invoke-CgDebugPortCheck $State); if (Get-Command Add-CgStage -ErrorAction SilentlyContinue) { Add-CgStage $ld 'agent:debug' $sw.ElapsedMilliseconds } }
+    $sw.Restart()
+    if (Test-CgAgentDue $State 'inject') { $out += @(Invoke-CgInjectionSweep $State); if (Get-Command Add-CgStage -ErrorAction SilentlyContinue) { Add-CgStage $ld 'agent:inject' $sw.ElapsedMilliseconds } }
+    $sw.Restart()
+    if (Test-CgAgentDue $State 'vss')    { $out += @(Invoke-CgShadowCheck $State); if (Get-Command Add-CgStage -ErrorAction SilentlyContinue) { Add-CgStage $ld 'agent:vss' $sw.ElapsedMilliseconds } }
+    $sw.Restart()
+    if (Test-CgAgentDue $State 'key')    { Invoke-CgKeyCheck $State; if (Get-Command Add-CgStage -ErrorAction SilentlyContinue) { Add-CgStage $ld 'agent:key' $sw.ElapsedMilliseconds } }
     if ($State.Persist -and ((Get-Date) - $State.AgentsSaved).TotalSeconds -ge 30) {
         Save-CgAgentsState $State
         $State.AgentsSaved = Get-Date

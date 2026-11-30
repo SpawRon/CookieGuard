@@ -96,6 +96,7 @@ function Add-CgHealLog {
 
 function Watch-Defenses {
     param([string]$Reason = 'tick')
+    $wsw = [Diagnostics.Stopwatch]::StartNew()
     $s = Get-CgSettings
     $script:AutoProtectOn = [bool]$s.AutoProtect
     if ($s.AutoProtect) {
@@ -179,6 +180,7 @@ function Watch-Defenses {
             KeyReaudits = $script:CgKeyReaudits
             HealFails   = @($script:HealFails.Keys)
             Load        = $(if ($state) { Pop-CgLoad $state } else { $null })
+            WatchMs     = [int]$wsw.ElapsedMilliseconds   # сама эта проверка защиты, до записи отчёта
         }
     } catch { Write-CgLog 'WARN' ("Отчёт о защите не записан: $($_.Exception.Message)") }
 }
@@ -247,7 +249,8 @@ $state = New-CgMonitorState -Persist
 # всем файлам профилей, и цикл сторожа ждать этого не должен.
 try {
     if (-not (Test-Path -LiteralPath (Join-Path (Get-CgDir 'state') 'dir-audit-clean.txt'))) {
-        Start-Process (Get-CgPsExe) -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$(Join-Path $PSScriptRoot 'Clean-DirAudit.ps1')`"", '-Quiet'
+        $cp = Start-Process (Get-CgPsExe) -WindowStyle Hidden -PassThru -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$(Join-Path $PSScriptRoot 'Clean-DirAudit.ps1')`"", '-Quiet'
+        if ($cp) { $state.OwnPids[[int]$cp.Id] = Get-Date }   # её смена прав на базах — своя
     }
 } catch { }
 $script:KeyLoggedAt = [datetime]::MinValue
@@ -258,10 +261,12 @@ $lastCode = Get-Date
 while ($true) {
     try {
         foreach ($e in (Invoke-CgMonitorPoll $state -Source 'guard')) {
+            $tsw = [Diagnostics.Stopwatch]::StartNew()
             if ($e.Severity -in @('CRIT', 'WARN')) {
                 Show-CgToast ('CookieGuard: ' + $e.Kind) $e.Title $e.Severity
             }
             Try-AutoNeutralize $e
+            Add-CgStage $state.Load 'toast' $tsw.ElapsedMilliseconds
         }
     } catch {
         Write-CgLog 'WARN' ("Сбой в цикле сторожа: $($_.Exception.Message)")

@@ -1,5 +1,34 @@
 # Changelog
 
+## 3.4.1 — 2026-11-29
+
+### CookieGuard no longer alarms about itself
+Right after updating to 3.4.0, the guard raised 15 warnings: "an outside program touched the
+cookie file: powershell.exe (permission change)". That powershell.exe was CookieGuard itself. The
+one-time cleanup removed the old folder rule, and the guard set the new rule on `User Data`. In
+both cases Windows rewrites the permissions of every file inside the folder, including databases
+that already carry an audit rule. Access events only skipped CookieGuard's own process for the decoy
+file, never for real databases.
+
+- A permission change by CookieGuard itself is no longer shown. That covers the guard, its cleanup,
+  the window and the audit installer, recognised by their command line from the program folder
+  (only an administrator can write there), by the guard's own process ID, or by a launch already seen
+  in the process log. A process that has already exited is still recognised.
+- **Reading a database's contents still raises an alarm**, even for CookieGuard's own processes.
+  A stranger changing permissions is reported as before.
+
+### The guard's report names the slow part
+On this machine the guard sees about 300–530 process launches and 230–410 file-access events a
+minute. It keeps up (0 s behind after the first minutes), but some passes still take 19–24 s.
+The load report now gives the longest time of each part of a pass: log events, new processes,
+hosts, network, each agent (debug port, injection, shadow copies, key), the copy sweep, the
+minute protection check and notifications. The next fix can go to the part that is actually
+slow instead of a guess.
+
+### Proven in CI
+`tests\KeyAudit.Tests.ps1` now saves `Local State` the way Chrome does (`ReplaceFile`, ignoring
+metadata it cannot carry over), and an exception fails the test instead of being swallowed.
+
 ## 3.4.0 — 2026-11-29
 
 ### "Cookie and password databases" stays on
