@@ -2243,3 +2243,22 @@ AppData — место, куда любая программа пишет без
 Снято старое наследуемое правило аудита с папок профилей: {0} (за {1} с) — в журнал безопасности больше не пишется каждый файл кэша браузера	Removed the old inherited audit rule from profile folders: {0} (in {1} s). The security log no longer records every browser cache file
 Старое правило аудита не снялось с папок: {0}	Could not remove the old audit rule from folders: {0}
 Старое правило аудита снято с папок: {0}	Old audit rule removed from folders: {0}
+опасных сайтов в списках: {0}, обновлено {1}	dangerous sites listed: {0}, updated {1}
+списки опасных сайтов ещё не скачаны	dangerous-site lists not downloaded yet
+сами списки не обновляются: задачи «CookieGuard Lists» нет	lists do not update by themselves: the "CookieGuard Lists" task is missing
+обновляет списки опасных сайтов и рекламы для блокировщика в браузере	updates the dangerous-site and ad lists for the browser blocker
+Сайт из списка опасных может присылать вам уведомления: {0}	A site on the dangerous list can send you notifications: {0}
+Сайт может присылать вам уведомления: {0}	A site can send you notifications: {0}
+Ни одному сайту не разрешено присылать вам уведомления	No site is allowed to send you notifications
+Сверка уведомлений со списками опасных сайтов недоступна: списки ещё не скачаны	Notifications cannot be checked against the dangerous-site lists: the lists are not downloaded yet
+Списки скачивает блокировщик CookieGuard в браузере (раздел «Блокировщик»), дальше они обновляются сами.	The lists are downloaded by the CookieGuard browser blocker (the "Blocker" section) and then update by themselves.
+Уведомления сайтов	Site notifications
+Уведомления	Notifications
+Браузер: {0}, профиль «{1}»	Browser: {0}, profile "{1}"
+Сайт: {0}	Site: {0}
+Разрешено с: {0}	Allowed since: {0}
+В списке: {0}	On list: {0}
+неизвестно	unknown
+Так работают сети вредной рекламы: однажды выпросив «Разрешить уведомления», сайт месяцами шлёт «вирус обнаружен», «вы выиграли» и ссылки на мошеннические страницы — даже когда сам сайт закрыт.	This is how malicious ad networks work: once they get "Allow notifications", the site keeps sending "virus detected", "you won" and links to scam pages for months, even when the site itself is closed.
+В списках опасных сайтов его нет. Если вы не помните, что разрешали ему уведомления, — отзовите: этим чаще всего пользуются сайты, которые потом шлют спам и ссылки на мошенников.	It is not on the dangerous-site lists. If you do not remember allowing its notifications, revoke them: this is mostly used by sites that later send spam and scam links.
+Как отозвать: откройте в {0} адрес {1}, найдите сайт в разделе «Разрешено» и выберите «Удалить» или «Блокировать».	To revoke: open {1} in {0}, find the site under "Allowed" and choose "Remove" or "Block".

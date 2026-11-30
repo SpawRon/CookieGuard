@@ -133,5 +133,119 @@
   },
   "optSaved": {
     "message": "Saved"
+  },
+  "blkTabTitle": {
+    "message": "Dangerous site stopped"
+  },
+  "blkEyebrow": {
+    "message": "CookieGuard stopped this page"
+  },
+  "blkTitle": {
+    "message": "Better not go here"
+  },
+  "blkUnknownHost": {
+    "message": "unknown address"
+  },
+  "blkHow": {
+    "message": "People rarely land on addresses like this on purpose: an ad, a pop-up or a redirect from another site sends them here. The page never started loading — nothing was downloaded or run."
+  },
+  "blkKindName_popups": {
+    "message": "Malicious pop-up ad network"
+  },
+  "blkKind_popups": {
+    "message": "Addresses like this bounce you to scam pages, beg you to \"Allow notifications\" so they can push spam and phishing links later, and offer fake \"browser updates\" and \"prizes\"."
+  },
+  "blkKindName_malware": {
+    "message": "Spreads malware"
+  },
+  "blkKind_malware": {
+    "message": "Malicious files were recently served from this address, according to URLhaus (abuse.ch). Even an ordinary-looking download from here may be a trojan or a password stealer."
+  },
+  "blkKindName_phishing": {
+    "message": "Phishing"
+  },
+  "blkKind_phishing": {
+    "message": "The page pretends to be another site — a bank, mail, a social network, a shop — to get your password, SMS code or card details."
+  },
+  "blkKindName_threat": {
+    "message": "Known threat"
+  },
+  "blkKind_threat": {
+    "message": "An address from threat intelligence: malware, scams, servers that control infected computers. These lists are kept by security researchers and cross-checked against several sources."
+  },
+  "blkKindName_unknown": {
+    "message": "Listed as dangerous"
+  },
+  "blkKind_unknown": {
+    "message": "This address is on one of the dangerous-site lists CookieGuard keeps up to date."
+  },
+  "blkLeave": {
+    "message": "Get me out of here"
+  },
+  "blkBack": {
+    "message": "Back"
+  },
+  "blkRiskOpen": {
+    "message": "I understand the risk and want to open it anyway"
+  },
+  "blkRiskText": {
+    "message": "People maintain these lists, and once in a while a harmless site ends up on one. If you know this address, open it once. \"Always allow\" turns the whole blocker off on this site, ads included."
+  },
+  "blkOnce": {
+    "message": "Open once (for an hour)"
+  },
+  "blkAlways": {
+    "message": "Always allow this site"
+  },
+  "blkAlwaysConfirm": {
+    "message": "Never stop $h$ again? The blocker will be off on this site entirely.",
+    "placeholders": {
+      "h": {
+        "content": "$1"
+      }
+    }
+  },
+  "blkFailed": {
+    "message": "Didn't work. Open the extension's popup and turn blocking off on this site."
+  },
+  "blkSource": {
+    "message": "List: $a$ · updated $b$ · dangerous addresses in total: $c$",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      },
+      "b": {
+        "content": "$2"
+      },
+      "c": {
+        "content": "$3"
+      }
+    }
+  },
+  "blkSourceUnknown": {
+    "message": "Stopped by a rule from the dangerous-site lists."
+  },
+  "blkPrivacy": {
+    "message": "Your browser checked the address against lists on your computer. Neither this address nor anything else was sent anywhere."
+  },
+  "popupThreats": {
+    "message": "dangerous sites stopped: $a$ today, $b$ in total · $c$ addresses listed (as of $d$)",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      },
+      "b": {
+        "content": "$2"
+      },
+      "c": {
+        "content": "$3"
+      },
+      "d": {
+        "content": "$4"
+      }
+    }
+  },
+  "popupNoThreats": {
+    "message": "dangerous-site lists not loaded yet — CookieGuard downloads them"
   }
 }

@@ -6,7 +6,8 @@
 // ни права webRequest, ни доступа к адресам. Строка connect-src 'self'
 // в manifest.json запрещает этому коду ходить в сеть вообще.
 //
-// Здесь только четыре вещи:
+// Здесь только пять вещей:
+//   — страница-объяснение вместо опасного сайта (правила 'threats');
 //   — правила пользователя (свои домены и сайты-исключения);
 //   — CSS для скрытия рекламных блоков на конкретном сайте и общие
 //     правила скрытия под классы и id, которые есть на странице;
@@ -85,7 +86,19 @@ async function getSettings() {
 
 // Свои домены и исключения — динамические правила: их можно менять
 // без перезагрузки расширения.
-async function applyDynamicRules() {
+//
+// Пересборки идут строго по одной. Изменение списка сразу будит и
+// слушатель хранилища, и того, кто менял (кнопка «Всегда разрешать»):
+// две пересборки одновременно читали одни и те же старые правила и
+// обе добавляли правило 1000 — вторая падала, и исключение не
+// сохранялось.
+let dynChain = Promise.resolve();
+function applyDynamicRules() {
+  dynChain = dynChain.then(applyDynamicRulesNow, applyDynamicRulesNow);
+  return dynChain;
+}
+
+async function applyDynamicRulesNow() {
   const s = await getSettings();
   const old = await chrome.declarativeNetRequest.getDynamicRules();
   const add = [];
@@ -153,8 +166,102 @@ async function genericFor(host, cls, ids) {
   return [...out].map(x => x + '{display:none!important}').join('\n');
 }
 
+// ---- Опасные сайты ----
+// Правила набора 'threats' (rules/threats.json) собирает CookieGuard из
+// списков опасных доменов и обновляет сам, по расписанию. Сверяет адреса
+// по-прежнему браузер. Когда такое правило останавливает переход на
+// страницу, браузер показал бы голое «заблокировано расширением» —
+// вместо этого вкладка получает страницу-объяснение: что за адрес, по
+// какому списку, что делать. Событие onRuleMatchedDebug есть только у
+// распакованного расширения — наше всегда распакованное: его загружают
+// из папки CookieGuard. Оно сообщает лишь о срабатывании своих правил.
+const ONCE_BASE = 9000;
+const ONCE_MINUTES = 60;
+let threatMetaCache = null;
+
+async function threatMeta() {
+  if (threatMetaCache) return threatMetaCache;
+  const m = await loadJson('data/threats-meta.json');
+  threatMetaCache = (m && Array.isArray(m.lists)) ? m : null;
+  return threatMetaCache;
+}
+
+function listForRule(meta, id) {
+  if (!meta) return null;
+  for (const l of meta.lists) if (Array.isArray(l.rules) && l.rules.includes(id)) return l;
+  return null;
+}
+
+async function countThreat() {
+  const day = new Date().toISOString().slice(0, 10);
+  const { threatStats = {} } = await chrome.storage.local.get('threatStats');
+  if (threatStats.day !== day) { threatStats.day = day; threatStats.today = 0; }
+  threatStats.today = (threatStats.today || 0) + 1;
+  threatStats.total = (threatStats.total || 0) + 1;
+  await chrome.storage.local.set({ threatStats });
+}
+
+if (chrome.declarativeNetRequest.onRuleMatchedDebug) {
+  chrome.declarativeNetRequest.onRuleMatchedDebug.addListener((info) => {
+    const rule = info && info.rule, req = info && info.request;
+    if (!rule || rule.rulesetId !== 'threats' || !req) return;
+    countThreat();
+    if (req.type !== 'main_frame' || req.tabId < 0) return;
+    const page = chrome.runtime.getURL('blocked.html') + '?' + new URLSearchParams({ u: req.url, r: String(rule.ruleId) });
+    chrome.tabs.update(req.tabId, { url: page }).catch(() => { });
+  });
+}
+
+function onceId(host) {
+  let h = 0;
+  for (const ch of host) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return ONCE_BASE + (h % 4000);
+}
+
+// «Открыть один раз»: правило на этот сеанс и на час, не дольше
+async function allowOnce(host) {
+  host = cleanDomain(host);
+  if (!host) return false;
+  const id = onceId(host);
+  await chrome.declarativeNetRequest.updateSessionRules({
+    removeRuleIds: [id],
+    addRules: [{ id, priority: 200, action: { type: 'allowAllRequests' },
+                 condition: { requestDomains: [host], resourceTypes: ['main_frame', 'sub_frame'] } }]
+  });
+  try { await chrome.alarms.create('once-' + id, { delayInMinutes: ONCE_MINUTES }); } catch (e) { }
+  return true;
+}
+
+// «Всегда разрешать» — тот же список, что «выключить здесь» в окошке
+// расширения: на этом сайте блокировщик не работает совсем
+async function allowAlways(host) {
+  host = cleanDomain(host);
+  if (!host) return false;
+  const s = await getSettings();
+  if (!s.allow.map(cleanDomain).includes(host)) await chrome.storage.local.set({ allow: [...s.allow, host] });
+  await applyDynamicRules();
+  return true;
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (!msg || typeof msg !== 'object') return false;
+  // опасные сайты — только со страниц самого расширения
+  const own = sender && sender.url && sender.url.startsWith(chrome.runtime.getURL(''));
+  if (msg.t === 'threat-info' && own) {
+    threatMeta().then(m => {
+      const l = listForRule(m, Number(msg.r));
+      let date = '';
+      try { if (m && m.date) date = new Date(m.date).toLocaleString(undefined, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { }
+      reply({ list: l ? { id: l.id, kind: l.kind, name: l.name, count: l.count } : null, date, total: m ? m.total : 0 });
+    }, () => reply(null));
+    return true;
+  }
+  if (msg.t === 'allow-once' && own) { allowOnce(String(msg.host || '')).then(reply, () => reply(false)); return true; }
+  if (msg.t === 'allow-always' && own) { allowAlways(String(msg.host || '')).then(reply, () => reply(false)); return true; }
+  if (msg.t === 'threat-stats' && own) {
+    Promise.all([chrome.storage.local.get('threatStats'), threatMeta()]).then(([s, m]) => reply({ stats: s.threatStats || {}, total: m ? m.total : 0, date: m ? m.date : '' }), () => reply(null));
+    return true;
+  }
   if (msg.t === 'page') {
     pageInfo(msg.host, msg.top).then(reply, () => reply(null));
     return true;
@@ -204,7 +311,13 @@ async function init() {
 
 chrome.runtime.onInstalled.addListener(init);
 chrome.runtime.onStartup.addListener(init);
-chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'cg-update') checkForUpdate(); });
+chrome.alarms.onAlarm.addListener((a) => {
+  if (a.name === 'cg-update') checkForUpdate();
+  else if (a.name.startsWith('once-')) {
+    const id = Number(a.name.slice(5));
+    if (id) chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [id] }).catch(() => { });
+  }
+});
 // Будильник мог не пережить перезагрузку расширения — заводим при
 // каждом пробуждении фоновой части, если его нет.
 chrome.alarms.get('cg-update', (a) => { if (!a) chrome.alarms.create('cg-update', { periodInMinutes: 1 }); });

@@ -14,7 +14,7 @@ $script:HashCache = @{}
 # Версия программы. Та же строка стоит в scripts\Install.ps1 ($Version):
 # её видно в «Приложениях и возможностях», а эту — в окне и в отчёте
 # сторожа, по ней окно понимает, с каким сторожем говорит.
-$script:CgAppVersion = '3.4.2'
+$script:CgAppVersion = '3.5.0'
 
 # ---------- базовое ----------
 
@@ -710,7 +710,7 @@ function Test-CgOwnTaskProcess {
     # С 3.1 сценарии лежат в scripts\. Здесь путь оставался прежним, и
     # собственный наблюдатель приходил «подозрительным PowerShell».
     $dir = [regex]::Escape((Join-Path (Get-CgRoot) 'scripts'))
-    $re = '(?i)^"?{0}"?\s+-NoProfile\s+-ExecutionPolicy\s+Bypass\s+-WindowStyle\s+Hidden\s+-File\s+"{1}\\(Watchdog|Guard-Service|Clean-DirAudit)\.ps1"(\s+-AutoNeutralize|\s+-Quiet)?\s*$' -f $ps, $dir
+    $re = '(?i)^"?{0}"?\s+-NoProfile\s+-ExecutionPolicy\s+Bypass\s+-WindowStyle\s+Hidden\s+-File\s+"{1}\\(Watchdog|Guard-Service|Clean-DirAudit|Update-Lists)\.ps1"(\s+-AutoNeutralize|\s+-Quiet)?\s*$' -f $ps, $dir
     if ("$CommandLine" -notmatch $re) { return $false }
     # Задачи запускает планировщик (svchost); сторож сам — только уборку
     return ($pn -eq 'svchost.exe' -or $matches[1] -eq 'Clean-DirAudit')

@@ -73,7 +73,8 @@ function Get-CgAdBlockDir {
     return $d
 }
 
-$script:CgAdBlockListFiles = @($script:CgAdBlockRuleFiles) + @('data\lists-cosmetic.json', 'data\lists-generic.json', 'data\lists-meta.json', 'data\build.json')
+$script:CgThreatRuleFile = 'rules\threats.json'
+$script:CgAdBlockListFiles = @($script:CgAdBlockRuleFiles) + @($script:CgThreatRuleFile, 'data\threats-meta.json', 'data\lists-cosmetic.json', 'data\lists-generic.json', 'data\lists-meta.json', 'data\build.json')
 
 function Write-CgAdBlockText {
     param([string]$Path, [string]$Text)
@@ -94,10 +95,12 @@ function Set-CgAdBlockBuild {
 # без них браузер не загрузит расширение с новым manifest.json.
 function Add-CgAdBlockRuleStubs {
     param([string]$Dir)
-    foreach ($r in $script:CgAdBlockRuleFiles) {
+    foreach ($r in @($script:CgAdBlockRuleFiles) + @($script:CgThreatRuleFile)) {
         $p = Join-Path $Dir $r
         if (-not (Test-Path -LiteralPath $p)) { Write-CgAdBlockText $p '[]' }
     }
+    $tm = Join-Path $Dir 'data\threats-meta.json'
+    if (-not (Test-Path -LiteralPath $tm)) { Write-CgAdBlockText $tm '{}' }
 }
 
 # Привести рабочую копию к коду из программы: только изменившиеся
@@ -478,6 +481,9 @@ function Update-CgAdBlockLists {
     $meta = '{"date":' + (ConvertTo-CgJsonString $date) + ',"network":' + ($c.RuleCount + $c.DomainCount) +
             ',"cosmetic":' + ($c.CssCount + $c.GenericCount) + ',"sources":' + (ConvertTo-CgJsonArray $got) + '}'
     Write-CgAdBlockText (Join-Path $dir 'data\lists-meta.json') $meta
+    # опасные сайты — заодно, одной перезагрузкой расширения
+    $th = $null
+    try { $th = Update-CgThreatLists -Progress $Progress -Dir $dir -NoStamp } catch { }
     # Старый индекс правил браузер иначе мог бы и дальше брать вместо
     # новых списков. Нет индекса — браузер построит его заново.
     try { Remove-Item -LiteralPath (Join-Path $dir '_metadata') -Recurse -Force -ErrorAction Stop } catch { }
@@ -487,7 +493,216 @@ function Update-CgAdBlockLists {
     return [PSCustomObject]@{
         Ok = $true; Dir = $dir; Sources = $got
         Rules = $c.RuleCount; Domains = $c.DomainCount; Cosmetic = $c.CssCount + $c.GenericCount; Dropped = $c.Dropped
-        Message = ('Списки {0}: доменов {1}, правил {2}, правил скрытия {3}' -f ($got -join ' + '), $c.DomainCount, $c.RuleCount, ($c.CssCount + $c.GenericCount))
+        Message = ('Списки {0}: доменов {1}, правил {2}, правил скрытия {3}' -f ($got -join ' + '), $c.DomainCount, $c.RuleCount, ($c.CssCount + $c.GenericCount)) +
+                  $(if ($th -and $th.Ok) { "`n" + $th.Message } else { '' })
+    }
+}
+
+# ------------------------------------------------------------
+#  Опасные сайты
+#
+#  29.11.2026 Chrome открыл loadtpastell.org — сеть всплывающей
+#  рекламы, которая подсовывает «разрешите уведомления» и редиректы
+#  на мошенников. Остановил его ESET, а не наш блокировщик, хотя домен
+#  уже был в EasyList: списки последний раз обновлялись 16.10, и
+#  обновлять их было некому. Здесь — отдельный набор правил из
+#  списков, которые ведут именно опасные адреса, и их обновление по
+#  расписанию (scripts\Update-Lists.ps1, задача «CookieGuard Lists»).
+#
+#  Как это устроено. Списки — только домены (без путей и масок), и
+#  браузер умеет сверять с одним правилом десятки тысяч доменов сразу
+#  (requestDomains, вместе с поддоменами). ~260 тыс. адресов — это
+#  десяток правил, а не сотни тысяч: лимиты браузера не задеты, на
+#  скорость страниц не влияет. Сверяет сам браузер; расширение по-
+#  прежнему не ходит в сеть и не видит ваших запросов — только то, что
+#  сработало его же правило (так оно и показывает страницу-объяснение).
+#
+#  Приоритет 10: выше рекламных исключений (@@ в EasyList — 2–3), так
+#  что исключение для рекламы не откроет опасный сайт. Ниже вашего
+#  «разрешить этот сайт» (100) и «открыть один раз» (200).
+# ------------------------------------------------------------
+$script:CgThreatLists = @(
+    @{ Id = 'phishing'; Kind = 'phishing'; Name = 'Phishing Filter'
+       Url = 'https://malware-filter.gitlab.io/malware-filter/phishing-filter-domains.txt'
+       Alt = 'https://curbengh.github.io/malware-filter/phishing-filter-domains.txt' }
+    @{ Id = 'urlhaus'; Kind = 'malware'; Name = 'URLhaus (abuse.ch)'
+       Url = 'https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-domains-online.txt'
+       Alt = 'https://curbengh.github.io/malware-filter/urlhaus-filter-domains-online.txt' }
+    @{ Id = 'tif'; Kind = 'threat'; Name = 'HaGeZi Threat Intelligence'
+       Url = 'https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/tif.mini.txt'
+       Alt = 'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/tif.mini.txt' }
+    @{ Id = 'popups'; Kind = 'popups'; Name = 'HaGeZi Pop-Up Ads'
+       Url = 'https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/popupads.txt'
+       Alt = 'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/popupads.txt' }
+)
+$script:CgThreatChunk = 20000
+$script:CgThreatTypes = @('main_frame', 'sub_frame', 'stylesheet', 'script', 'image', 'font', 'object', 'xmlhttprequest', 'ping', 'media', 'websocket', 'other')
+
+# Чего не блокировать никогда, даже если строка попала в список по
+# ошибке: правило на домен действует и на все его поддомены, и запись
+# «github.io» закрыла бы все сайты GitHub Pages. Отдельный поддомен
+# (evil.github.io) списку можно — закрыт будет только он.
+$script:CgThreatNever = @(
+    'google.com', 'googleapis.com', 'gstatic.com', 'youtube.com', 'googleusercontent.com', 'google.ru',
+    'microsoft.com', 'windows.com', 'windowsupdate.com', 'live.com', 'office.com', 'bing.com', 'msn.com', 'azure.com', 'azureedge.net',
+    'apple.com', 'icloud.com', 'amazon.com', 'amazonaws.com', 'cloudfront.net', 'cloudflare.com', 'workers.dev', 'pages.dev',
+    'github.com', 'github.io', 'githubusercontent.com', 'gitlab.com', 'gitlab.io', 'jsdelivr.net', 'unpkg.com', 'npmjs.com', 'npmjs.org',
+    'telegram.org', 't.me', 'vk.com', 'yandex.ru', 'ya.ru', 'mail.ru', 'ok.ru', 'wikipedia.org', 'mozilla.org', 'akamaihd.net', 'akamaized.net',
+    'anthropic.com', 'claude.ai', 'claude.com', 'openai.com', 'figma.com', 'railway.app', 'vercel.app', 'netlify.app', 'herokuapp.com',
+    'blogspot.com', 'wordpress.com', 'tumblr.com', 'medium.com', 'dropbox.com', 'box.com', 'discord.com', 'whatsapp.com', 'facebook.com', 'instagram.com'
+)
+
+function Test-CgThreatNever {
+    param([string]$Domain)
+    if (-not $script:CgThreatNeverSet) {
+        $script:CgThreatNeverSet = New-Object 'System.Collections.Generic.HashSet[string]'
+        foreach ($d in $script:CgThreatNever) { $null = $script:CgThreatNeverSet.Add($d) }
+    }
+    return $script:CgThreatNeverSet.Contains($Domain)
+}
+
+# Домены из списка любого из трёх видов: «||domain^», hosts
+# («0.0.0.0 domain»), просто домен в строке. Строки с путями, масками и
+# параметрами пропускаем: это уже не «весь сайт опасен».
+function Get-CgThreatDomains {
+    param([string]$Text)
+    $out = New-Object System.Collections.Generic.List[string]
+    foreach ($raw in ($Text -split "`r?`n")) {
+        $l = $raw.Trim()
+        if (-not $l) { continue }
+        $c = $l[0]
+        if ($c -eq '!' -or $c -eq '#' -or $c -eq '[') { continue }
+        $d = ''
+        if ($l -match '^\|\|([a-zA-Z0-9.-]+)\^$') { $d = $matches[1] }
+        elseif ($l -match '^(?:0\.0\.0\.0|127\.0\.0\.1)\s+([a-zA-Z0-9.-]+)\s*$') { $d = $matches[1] }
+        elseif ($l -match '^[a-zA-Z0-9.-]+$') { $d = $l }
+        else { continue }
+        $d = $d.ToLowerInvariant().TrimEnd('.')
+        if ($d.Length -gt 253 -or -not $script:CgAbDomain.IsMatch($d)) { continue }
+        if ($d -match '^\d+(\.\d+){3}$') { continue }   # адрес IP: правило браузера ждёт имя
+        $out.Add($d)
+    }
+    return , $out
+}
+
+function Get-CgWebText {
+    param([string]$Url, [int]$TimeoutSec = 90)
+    $r = Invoke-WebRequest -UseBasicParsing -Uri $Url -TimeoutSec $TimeoutSec -ErrorAction Stop
+    if ($r.RawContentStream) { return [Text.Encoding]::UTF8.GetString($r.RawContentStream.ToArray()) }
+    return "$($r.Content)"
+}
+
+# Где лежит общий список опасных доменов: им пользуется проверка
+# системы (уведомления сайтов). Файл — в профиле пользователя, рядом с
+# расширением: списки обновляются от его имени.
+function Get-CgThreatDomainsPath { Join-Path (Join-Path $env:LOCALAPPDATA 'CookieGuard') 'threat-domains.txt' }
+
+function Update-CgThreatLists {
+    param([scriptblock]$Progress, [string]$Dir = '', [switch]$NoStamp)
+    $say = { param($t) if ($Progress) { & $Progress $t } }
+    try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
+    if (-not $Dir) { $Dir = Get-CgAdBlockDir }
+    if (-not (Test-Path -LiteralPath (Join-Path $Dir 'manifest.json'))) {
+        return [PSCustomObject]@{ Ok = $false; Message = 'Блокировщик не установлен' }
+    }
+    $seen = New-Object 'System.Collections.Generic.HashSet[string]'
+    $rules = New-Object System.Collections.Generic.List[string]
+    $plain = New-Object System.Collections.Generic.List[string]
+    $meta = @()
+    $ok = 0
+    $types = ConvertTo-CgJsonArray $script:CgThreatTypes
+    for ($li = 0; $li -lt $script:CgThreatLists.Count; $li++) {
+        $l = $script:CgThreatLists[$li]
+        & $say "скачиваю $($l.Name)..."
+        $text = $null
+        foreach ($u in @($l.Url, $l.Alt)) {
+            try { $text = Get-CgWebText $u; if ($text -and $text.Length -gt 100) { break } } catch { $text = $null }
+        }
+        $mine = New-Object System.Collections.Generic.List[string]
+        if ($text) {
+            foreach ($d in (Get-CgThreatDomains $text)) {
+                if (Test-CgThreatNever $d) { continue }
+                if ($seen.Add($d)) { $mine.Add($d); $plain.Add("$d`t$($l.Id)") }
+            }
+        }
+        if (-not $mine.Count) {
+            Write-CgLog 'WARN' ("Опасные сайты: список не скачан или пуст: $($l.Name)")
+            $meta += ('{"id":' + (ConvertTo-CgJsonString $l.Id) + ',"kind":' + (ConvertTo-CgJsonString $l.Kind) + ',"name":' + (ConvertTo-CgJsonString $l.Name) + ',"count":0,"rules":[]}')
+            continue
+        }
+        $ok++
+        $ids = @()
+        for ($i = 0; $i -lt $mine.Count; $i += $script:CgThreatChunk) {
+            $id = ($li + 1) * 1000 + [int]($i / $script:CgThreatChunk)
+            $ids += $id
+            $part = $mine.GetRange($i, [Math]::Min($script:CgThreatChunk, $mine.Count - $i))
+            $rules.Add('{"id":' + $id + ',"priority":10,"action":{"type":"block"},"condition":{"requestDomains":["' + ($part -join '","') + '"],"resourceTypes":' + $types + '}}')
+        }
+        $meta += ('{"id":' + (ConvertTo-CgJsonString $l.Id) + ',"kind":' + (ConvertTo-CgJsonString $l.Kind) + ',"name":' + (ConvertTo-CgJsonString $l.Name) + ',"count":' + $mine.Count + ',"rules":[' + ($ids -join ',') + ']}')
+    }
+    if (-not $ok) {
+        return [PSCustomObject]@{ Ok = $false; Message = 'Ни один список опасных сайтов не скачался. Остаются прежние.' }
+    }
+    & $say "записываю правила: $($seen.Count) опасных доменов..."
+    Write-CgAdBlockText (Join-Path $Dir $script:CgThreatRuleFile) ('[' + ($rules -join ",`n") + ']')
+    $now = Get-Date
+    Write-CgAdBlockText (Join-Path $Dir 'data\threats-meta.json') ('{"date":' + (ConvertTo-CgJsonString $now.ToString('yyyy-MM-ddTHH:mm:ssK')) + ',"total":' + $seen.Count + ',"lists":[' + ($meta -join ',') + ']}')
+    try { [IO.File]::WriteAllLines((Get-CgThreatDomainsPath), $plain, (New-Object Text.UTF8Encoding $false)) } catch { }
+    if (-not $NoStamp) {
+        try { Remove-Item -LiteralPath (Join-Path $Dir '_metadata') -Recurse -Force -ErrorAction Stop } catch { }
+        Set-CgAdBlockBuild $Dir
+    }
+    Write-CgLog 'INFO' ("Опасные сайты: обновлено, доменов $($seen.Count) из списков: $ok из $($script:CgThreatLists.Count)")
+    return [PSCustomObject]@{ Ok = $true; Total = $seen.Count; Lists = $ok; Message = ('Опасных доменов: {0} (списков: {1} из {2})' -f $seen.Count, $ok, $script:CgThreatLists.Count) }
+}
+
+# Возраст списков: опасных — по threats-meta.json, рекламных — по lists-meta.json
+function Get-CgListsAge {
+    $dir = Get-CgAdBlockDir
+    $r = [PSCustomObject]@{ ThreatsAt = $null; AdsAt = $null; Total = 0 }
+    try {
+        $m = [IO.File]::ReadAllText((Join-Path $dir 'data\threats-meta.json')) | ConvertFrom-Json
+        if ($m.date) { $r.ThreatsAt = [datetime]::Parse("$($m.date)", [Globalization.CultureInfo]::InvariantCulture); $r.Total = [int]$m.total }
+    } catch { }
+    try {
+        $m = [IO.File]::ReadAllText((Join-Path $dir 'data\lists-meta.json')) | ConvertFrom-Json
+        if ($m.date) { $r.AdsAt = [datetime]::ParseExact("$($m.date)", 'dd.MM.yyyy', [Globalization.CultureInfo]::InvariantCulture) }
+    } catch { }
+    return $r
+}
+
+# Задача «CookieGuard Lists»: от имени того, кто вошёл, при входе и
+# каждые 6 часов. Пишет только в папку расширения в его профиле — прав
+# администратора не нужно, и сторожу (SYSTEM) не приходится писать в
+# папку, которую может подменить пользователь.
+$script:CgListsTask = 'CookieGuard Lists'
+
+function Register-CgListsTask {
+    $ps = Join-Path $env:windir 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $file = Join-Path (Get-CgRoot) 'scripts\Update-Lists.ps1'
+    $user = "$env:USERDOMAIN\$env:USERNAME"
+    $act = New-ScheduledTaskAction -Execute $ps -Argument ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}"' -f $file)
+    $logon = New-ScheduledTaskTrigger -AtLogOn -User $user
+    $daily = New-ScheduledTaskTrigger -Daily -At '09:00'
+    $daily.Repetition = (New-ScheduledTaskTrigger -Once -At '09:00' -RepetitionInterval (New-TimeSpan -Hours 6) -RepetitionDuration (New-TimeSpan -Days 1)).Repetition
+    $set = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 20) -MultipleInstances IgnoreNew
+    $prin = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
+    $null = Register-ScheduledTask -TaskName $script:CgListsTask -Action $act -Trigger @($logon, $daily) -Settings $set -Principal $prin -Description 'CookieGuard: обновляет списки опасных сайтов и рекламы для блокировщика в браузере' -Force -ErrorAction Stop
+}
+
+# Окно при запуске: блокировщик поставлен, а задачи нет — ставим и сразу
+# запускаем, чтобы списки не ждали входа в систему
+function Initialize-CgListsTask {
+    if (-not (Test-Path -LiteralPath (Join-Path (Get-CgAdBlockDir) 'manifest.json'))) { return $false }
+    if (Get-ScheduledTask -TaskName $script:CgListsTask -ErrorAction SilentlyContinue) { return $true }
+    try {
+        Register-CgListsTask
+        Start-ScheduledTask -TaskName $script:CgListsTask -ErrorAction SilentlyContinue
+        Write-CgLog 'INFO' 'Блокировщик: поставлена задача «CookieGuard Lists» — списки опасных сайтов и рекламы обновляются сами'
+        return $true
+    } catch {
+        Write-CgLog 'WARN' ("Блокировщик: задачу обновления списков поставить не удалось: $($_.Exception.Message)")
+        return $false
     }
 }
 
@@ -499,11 +714,14 @@ function Update-CgAdBlockLists {
 # ------------------------------------------------------------
 function Get-CgAdBlockStatus {
     $dir = Get-CgAdBlockDir
-    $st = [PSCustomObject]@{ Dir = $dir; Copied = (Test-Path -LiteralPath (Join-Path $dir 'manifest.json')); Lists = ''; Network = 0; Cosmetic = 0; LoadedIn = @() }
+    $st = [PSCustomObject]@{ Dir = $dir; Copied = (Test-Path -LiteralPath (Join-Path $dir 'manifest.json')); Lists = ''; Network = 0; Cosmetic = 0; LoadedIn = @()
+                             Threats = 0; ThreatsAt = ''; Task = [bool](Get-ScheduledTask -TaskName $script:CgListsTask -ErrorAction SilentlyContinue) }
     try {
         $m = Get-Content -LiteralPath (Join-Path $dir 'data\lists-meta.json') -Raw -Encoding UTF8 | ConvertFrom-Json
         $st.Lists = "$($m.date)"; $st.Network = [int]$m.network; $st.Cosmetic = [int]$m.cosmetic
     } catch { }
+    $age = Get-CgListsAge
+    if ($age.ThreatsAt) { $st.Threats = $age.Total; $st.ThreatsAt = $age.ThreatsAt.ToString('dd.MM HH:mm') }
     $needle = ($dir.TrimEnd('\') -replace '\\', '\\').ToLowerInvariant()
     foreach ($b in (Get-CgBrowsers)) {
         if ($b.Name -eq 'Firefox') { continue }
