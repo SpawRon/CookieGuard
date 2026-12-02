@@ -24,6 +24,14 @@ if (-not $mx.WaitOne(0)) { exit 0 }
 try {
     $age = Get-CgListsAge
     $adsOld = $Force -or (-not $age.AdsAt) -or (((Get-Date) - $age.AdsAt).TotalDays -ge 3)
+    # Правила, собранные версией с ошибкой «пустое значение» (до 3.5.1),
+    # Chrome отвергает: пересобрать сразу, не дожидаясь трёх дней
+    if (-not $adsOld) {
+        $dir = Get-CgAdBlockDir
+        foreach ($rf in $script:CgAdBlockRuleFiles) {
+            try { if ([IO.File]::ReadAllText((Join-Path $dir $rf)) -match '\[""|,""[,\]]') { $adsOld = $true; Write-CgLog 'INFO' "Блокировщик: в $rf правила с пустыми значениями — пересобираю списки"; break } } catch { }
+        }
+    }
     if ($adsOld) {
         # рекламные списки заодно обновят и опасные сайты
         $r = Update-CgAdBlockLists
