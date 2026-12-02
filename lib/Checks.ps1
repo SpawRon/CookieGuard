@@ -1111,15 +1111,16 @@ function Get-CgCopyFindings {
             foreach ($br in $browserRoots) { if ($fl.StartsWith($br)) { $inBrowser = $true; break } }
             if ($inBrowser) { continue }
 
-            $isOwnStore = ($fl -match '\\(network|electron|cef|default)\\cookies$' -or $fl -match '\\qtwebengine\\') -and
-                          ($fl -match '\\appdata\\(roaming|local)\\')
+            $isOwnStore = Test-CgAppCookieStore $file.FullName
+            $inTemp = ($fl -match '\\appdata\\local\\temp\\')
+            $copied = ($file.LastWriteTime -lt $file.CreationTime.AddSeconds(-2))
             # Программы на Electron кладут Cookies и прямо в корень своей
             # папки в AppData, без подпапки Network — так делают сборки на
             # старом Chromium. Отличить такую папку от подброшенной копии
             # можно по соседям: GPUCache, Local Storage, blob_storage и
             # прочее создаёт только сам движок, и рядом с украденным
             # файлом этого не будет.
-            if (-not $isOwnStore -and $fl -match '\\appdata\\(roaming|local)\\') {
+            if (-not $isOwnStore -and -not $inTemp -and -not $copied -and $fl -match '\\appdata\\(roaming|local)\\') {
                 $dir = Split-Path -Parent $file.FullName
                 $marks = 0
                 foreach ($s in @('Local Storage', 'GPUCache', 'blob_storage', 'Code Cache',

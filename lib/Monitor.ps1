@@ -740,7 +740,8 @@ function Invoke-CgCopySweep {
         Find-CgRecentFiles $r 2 $since $nameSet $found
         foreach ($f in @($found | ForEach-Object { [IO.FileInfo]::new($_) })) {
             $fl = $f.FullName.ToLowerInvariant()
-            if ($fl -match '\\(network|electron|cef)\\cookies$' -or $fl -match '\\qtwebengine\\') { continue }
+            # своё хранилище программы — не копия; но не в Temp и не со следом копирования
+            if (Test-CgAppCookieStore $f.FullName -AnyPlace) { continue }
             $key = 'c|' + $fl
             if ($State.Seen.ContainsKey($key)) { continue }
             $State.Seen[$key] = $true
