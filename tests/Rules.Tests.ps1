@@ -467,5 +467,34 @@ Check 'own task: CookieGuard Lists' ((Test-CgOwnTaskCommand 'Задача' '\Coo
 Check 'own process: list update from the scheduler' (Test-CgOwnTaskProcess 'powershell.exe' $lt 'svchost.exe')
 Check 'not own: same task name, other script' ((Test-CgOwnTaskCommand 'Задача' '\CookieGuard Lists' ($lt -replace 'Update-Lists', 'Watchdog')) -eq '')
 
+'--- ad list rules: no empty values for Chrome to reject (3.5.1)'
+$abLines = @('[Adblock Plus 2.0]', '||ads-one.example^', '||ads-two.example^', '||ads-three.example^', '@@||ok.example^',
+             '||x-post.example^$method=post', '||deny.example^$denyallow=a.example|b.example', '||typed.example^$third-party,script',
+             '||imp.example^$important', '/banner/*/ad.js$script')
+$cv = ConvertFrom-CgFilterLists $abLines
+$all = (@($cv.RulesJson) -join "`n")
+Check 'compiled: no empty strings in any array' ($all -notmatch '\[""|,""[,\]]') (([regex]::Matches($all, '"[a-zA-Z]+":\[""[^\]]*\]') | Select-Object -First 3 | ForEach-Object Value) -join ' ')
+# ConvertFrom-Json в Windows PowerShell отдаёт массив одним объектом — разворачиваем сами
+$parsed = @(); foreach ($j in @($cv.RulesJson)) { foreach ($x in ($j | ConvertFrom-Json)) { $parsed += $x } }
+Check 'compiled: rules parsed one by one' ($parsed.Count -ge 5) "$($parsed.Count)"
+$okM = @('connect', 'delete', 'get', 'head', 'options', 'patch', 'post', 'put', 'other')
+$badM = @($parsed | Where-Object { $_.condition.PSObject.Properties['requestMethods'] } | ForEach-Object { $_.condition.requestMethods } | Where-Object { $_ -notin $okM })
+Check 'compiled: every request method is one Chrome accepts' (-not $badM.Count) ($badM -join ',')
+$bundle = @($parsed | Where-Object { @($_.condition.requestDomains) -contains 'ads-one.example' })
+Check 'compiled: plain domains bundled, without methods or exclusions' ($bundle.Count -eq 1 -and -not $bundle[0].condition.PSObject.Properties['requestMethods'] -and -not $bundle[0].condition.PSObject.Properties['excludedRequestDomains']) ($bundle | ConvertTo-Json -Compress -Depth 5)
+$mr = @($parsed | Where-Object { $_.condition.PSObject.Properties['requestMethods'] })
+Check 'compiled: $method kept where the list asks for it' ($mr.Count -ge 1 -and @($mr[0].condition.requestMethods) -contains 'post')
+$dr = @($parsed | Where-Object { $_.condition.PSObject.Properties['excludedRequestDomains'] })
+Check 'compiled: $denyallow kept where the list asks for it' ($dr.Count -ge 1 -and @($dr[0].condition.excludedRequestDomains).Count -eq 2)
+
+'--- app cookie store vs copy in Temp (3.5.1)'
+Check 'app store: Electron app in Roaming' (Test-CgAppCookieStore 'C:\Users\x\AppData\Roaming\discord\Network\Cookies')
+Check 'not app store: standard Temp is not a program' (-not (Test-CgAppCookieStore 'C:\Users\x\AppData\Local\Temp\grab\Default\Network\Cookies'))
+Check 'not app store: Windows Temp' (-not (Test-CgAppCookieStore 'C:\Windows\Temp\x\Network\Cookies' -AnyPlace))
+Check 'guard sweep: app store outside AppData still recognised' (Test-CgAppCookieStore 'D:\Apps\Foo\Network\Cookies' -AnyPlace)
+$cs2 = Join-Path $work 'appstore\AppData\Roaming\Foo\Network'; New-Item -ItemType Directory -Force $cs2 | Out-Null
+$cpy = Join-Path $cs2 'Cookies'; [IO.File]::WriteAllText($cpy, 'x'); [IO.File]::SetLastWriteTime($cpy, (Get-Date).AddDays(-3))
+Check 'not app store: file with a copy trace (written before created)' (-not (Test-CgAppCookieStore $cpy))
+
 "`nfailures: $fail"
 exit $fail

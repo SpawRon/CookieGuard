@@ -270,8 +270,14 @@ function ConvertTo-CgDnrRule {
     if ($R.DomainType)       { $c += '"domainType":' + (ConvertTo-CgJsonString $R.DomainType) }
     if ($R.Init.Count)       { $c += '"initiatorDomains":' + (ConvertTo-CgJsonArray ($R.Init | Select-Object -Unique)) }
     if ($R.NotInit.Count)    { $c += '"excludedInitiatorDomains":' + (ConvertTo-CgJsonArray ($R.NotInit | Select-Object -Unique)) }
-    if (@($R.NotReq).Count)  { $c += '"excludedRequestDomains":' + (ConvertTo-CgJsonArray ($R.NotReq | Select-Object -Unique)) }
-    if (@($R.Methods).Count) { $c += '"requestMethods":' + (ConvertTo-CgJsonArray ($R.Methods | Select-Object -Unique)) }
+    # @($null).Count — это 1, а не 0: у правила-пачки доменов этих полей
+    # нет вовсе, и в браузер уходило "requestMethods":[""] — Chrome
+    # отвергал правило целиком («RequestMethod: expected … got ""»), а с
+    # ним тысячи доменов рекламы в нём. Пустые значения отсекаем здесь.
+    $notReq = @($R.NotReq | Where-Object { $_ })
+    $methods = @($R.Methods | Where-Object { $_ })
+    if ($notReq.Count)  { $c += '"excludedRequestDomains":' + (ConvertTo-CgJsonArray ($notReq | Select-Object -Unique)) }
+    if ($methods.Count) { $c += '"requestMethods":' + (ConvertTo-CgJsonArray ($methods | Select-Object -Unique)) }
     return ('{{"id":{0},"priority":{1},"action":{{"type":"{2}"}},"condition":{{{3}}}}}' -f $Id, $prio, $act, ($c -join ','))
 }
 
@@ -371,7 +377,7 @@ function ConvertFrom-CgFilterLists {
         $arr = @($set)
         for ($i = 0; $i -lt $arr.Count; $i += 2000) {
             $part = $arr[$i..([Math]::Min($i + 1999, $arr.Count - 1))]
-            $x = [PSCustomObject]@{ Allow = $allow; Domains = $part; Types = @(); NotTypes = @(); DomainType = $dt; Init = @(); NotInit = @(); Case = $false; Important = $false; Pattern = '' }
+            $x = [PSCustomObject]@{ Allow = $allow; Domains = $part; Types = @(); NotTypes = @(); DomainType = $dt; Init = @(); NotInit = @(); Case = $false; Important = $false; Pattern = ''; NotReq = @(); Methods = @() }
             $null = $out.Add((ConvertTo-CgDnrRule $x $script:id))
             $script:id++
         }

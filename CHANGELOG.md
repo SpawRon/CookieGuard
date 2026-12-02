@@ -1,5 +1,29 @@
 # Changelog
 
+## 3.5.1 — 2026-12-01
+
+### Ad lists Chrome rejected
+After 3.5.0's automatic list update, Chrome's extension page showed "lists.json: Rule with id 1
+couldn't be parsed… 'RequestMethod': expected "connect" or … got """. The plain ad domains
+from the lists are packed into bundles of thousands of domains per rule (54 rules on this
+machine). Every bundle went out with `"requestMethods":[""]` and `"excludedRequestDomains":[""]`,
+and Chrome dropped each one whole: most domain-based ad blocking was off. Cause: those fields
+don't exist on bundles, and in PowerShell `@($null).Count` is 1, not 0. The bug dates back to 3.1
+(`$method` and `$denyallow` support); it only showed now because the lists hadn't been rebuilt
+since 16.10. Empty values are now dropped where the rule is written. A test compiles typical
+lines (domain bundles, `$method`, `$denyallow`, types, exceptions) and checks that no rule has an
+empty value or a method Chrome refuses. Rebuilt and loaded into Chrome 158: all 54 bundles load
+and block.
+
+### A copied profile in Temp was a note, not an alarm
+The full scan treated any `Network\Cookies` under `AppData\Local\...` as a program's own cookie
+store. The standard Temp folder is `AppData\Local\Temp`, so "Temp" counted as a program, and a
+browser profile copied there (exactly where stealers put it) came out as "own cookie store of
+program: Temp". On a machine where TEMP lives on another drive this never showed. The guard's
+minute sweep skipped every `Network\Cookies` file outright. Now neither Temp nor a file with a
+copy trace (written earlier than created) counts as a program's store, in the scan or the
+guard.
+
 ## 3.5.0 — 2026-11-29
 
 ### Dangerous sites are stopped in the browser
