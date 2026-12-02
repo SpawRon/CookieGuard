@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.5.2 — 2026-12-01
+
+- **The list task repairs broken rules by itself.** Ad rules built by a version before 3.5.1
+  carry empty values that Chrome rejects, and the task used to wait three days before rebuilding
+  ad lists. Now it checks the rule files on every run (at sign-in and every 6 hours): if one has an
+  empty value, the lists are rebuilt right away. Checked on this machine: the task rebuilt the
+  lists, the extension reloaded itself, and Chrome's index went from 1.8 MB to 4.9 MB with the
+  54 domain bundles back in it.
+
 ## 3.5.1 — 2026-12-01
 
 ### Ad lists Chrome rejected
