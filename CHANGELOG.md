@@ -1,5 +1,40 @@
 # Changelog
 
+## 4.0.0 — 2026-12-02
+
+### New look
+The whole window is drawn again from scratch. It is flat and dark, with one accent colour and no
+glows. A live core on the overview shows each part of the protection as an arc. Motion is kept
+small and runs only while the window is visible (it is off over Remote Desktop and on weak
+graphics). Resizing or maximising the window no longer moves headings and text: pages hold their
+left edge, and wide screens get a reading width instead of stretched lines. Every dialog follows.
+Nothing moved: the same sections, buttons and keyboard paths.
+
+### Windows, without the extras
+A new page, **Windows**, in the spirit of the old Win 10 Tweaker, rebuilt for Windows 11 24H2
+and later. 97 settings in 11 groups: telemetry and tracking, ads and nags, Copilot and Recall,
+Start search, Explorer, Edge, OneDrive, services, built-in apps, games and input, and old
+"extra doors" (AutoRun, LLMNR, Remote Registry, firmware programs). Each row:
+- reads its state from Windows itself, not from a list of what we did;
+- says what changes and what you lose, with a risk mark;
+- turns back with one click to exactly the value it had before (kept in `state\tweaks.json`).
+
+**Recommended** applies the safe set at once after creating a restore point; **Put everything
+back** undoes all of it.
+
+Things people ask for most:
+- **OneDrive:** bring Desktop, Documents and the rest back from OneDrive (copied first, never
+  moved), then uninstall it. It refuses to uninstall while any folder still points into OneDrive.
+- **Explorer menu:** **Take ownership** of a file or a folder with everything in it. It refuses
+  drive roots, Windows, Program Files, WindowsApps and profile roots, where an owner change breaks
+  the system. **Check file** shows who signed it and opens its SHA-256 on VirusTotal (only the
+  fingerprint leaves the PC). **Restart Explorer** sits on the desktop menu.
+- **USB history:** forget the records of every stick and drive that is not plugged in now.
+
+Deliberately not included: turning off Defender, SmartScreen, UAC, the firewall or Windows
+Update, clearing event logs, removing Microsoft Store or Get Help. Those make a PC less safe or
+break repair, and the tools that do them are where most "my Windows broke" threads begin.
+
 ## 3.5.2 — 2026-12-01
 
 - **The list task repairs broken rules by itself.** Ad rules built by a version before 3.5.1

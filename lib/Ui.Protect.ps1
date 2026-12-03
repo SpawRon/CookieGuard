@@ -38,8 +38,8 @@ $script:CgPartTitle = @{
 
 # Смысловые цвета — те же строки, что в теме (ui\Theme.xaml)
 $script:CgColor = @{
-    Ok = '#4ADE80'; Warn = '#FFB340'; Crit = '#FF5E5E'; Note = '#7CC4FF'; Muted = '#7C8694'
-    Text = '#ECEFF4'; Dim = '#A3ACB9'; Accent = '#3B9EFF'; Line = '#1A1D22'; Strong = '#262A31'
+    Ok = '#36EBA6'; Warn = '#FFB648'; Crit = '#FF4F7B'; Note = '#6BB6FF'; Muted = '#6D7493'
+    Text = '#EEF0FB'; Dim = '#A9AFC9'; Accent = '#8E7CFF'; Line = '#1FA4B0FF'; Strong = '#33A4B0FF'
 }
 
 function New-CgBrush {
@@ -47,6 +47,30 @@ function New-CgBrush {
     $b = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString($Hex))
     $b.Freeze()
     return $b
+}
+
+# Тот же цвет, но полупрозрачный: подложка под знаком, ореол точки,
+# полоса на плите. Alpha — 0..255.
+function New-CgTint {
+    param([string]$Hex, [int]$Alpha)
+    $c = [System.Windows.Media.ColorConverter]::ConvertFromString($Hex)
+    $b = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.Color]::FromArgb([byte]$Alpha, $c.R, $c.G, $c.B))
+    $b.Freeze()
+    return $b
+}
+
+# Точка состояния со светящимся ореолом (строки тревог и возвратов)
+function New-CgDot {
+    param([string]$Hex)
+    $g = New-Object System.Windows.Controls.Grid
+    $g.Width = 8; $g.Height = 8; $g.Margin = '0,0,12,0'; $g.VerticalAlignment = 'Center'
+    $halo = New-Object System.Windows.Shapes.Ellipse
+    $halo.Margin = '-4'; $halo.Fill = (New-CgTint $Hex 46)
+    $dot = New-Object System.Windows.Shapes.Ellipse
+    $dot.Fill = (New-CgBrush $Hex)
+    $null = $g.Children.Add($halo); $null = $g.Children.Add($dot)
+    [System.Windows.Controls.DockPanel]::SetDock($g, 'Left')
+    return $g
 }
 
 # Сводка частей защиты: одно состояние на всё окно.
@@ -106,7 +130,7 @@ function Update-CgAutoUi {
         $broken = ($auto -and $p.On -eq $false)
         $tile = New-Object System.Windows.Controls.Border
         $tile.Style = $win.FindResource('PartTile')
-        if ($broken) { $tile.Background = (New-CgBrush '#140E0F') }
+        if ($broken) { $tile.Background = (New-CgTint $script:CgColor.Crit 22); $tile.BorderBrush = (New-CgTint $script:CgColor.Crit 90) }
 
         $grid = New-Object System.Windows.Controls.Grid
         foreach ($h in @('Auto', '*')) {
@@ -118,18 +142,19 @@ function Update-CgAutoUi {
         # голова: квадрат состояния со знаком и название
         $head = New-Object System.Windows.Controls.DockPanel
         $sq = New-Object System.Windows.Controls.Border
-        $sq.Width = 20; $sq.Height = 20; $sq.Margin = '0,0,12,0'; $sq.VerticalAlignment = 'Center'; $sq.BorderThickness = 1
+        $sq.Width = 26; $sq.Height = 26; $sq.CornerRadius = 13; $sq.Margin = '0,0,12,0'; $sq.VerticalAlignment = 'Center'; $sq.BorderThickness = 1
         $gl = New-Object System.Windows.Controls.TextBlock
         $gl.FontFamily = 'Segoe Fluent Icons, Segoe MDL2 Assets'; $gl.FontSize = 10
         $gl.HorizontalAlignment = 'Center'; $gl.VerticalAlignment = 'Center'
         if ($p.On -eq $true) {
-            $c = $(if ($auto) { $script:CgColor.Ok } else { '#2C5A3B' })
-            $sq.BorderBrush = (New-CgBrush $c); $sq.Background = (New-CgBrush '#0E1A12'); $gl.Text = [string][char]0xE73E; $gl.Foreground = (New-CgBrush $c)
+            $c = $script:CgColor.Ok
+            $sq.BorderBrush = (New-CgTint $c $(if ($auto) { 140 } else { 70 })); $sq.Background = (New-CgTint $c $(if ($auto) { 38 } else { 16 }))
+            $gl.Text = [string][char]0xE73E; $gl.Foreground = $(if ($auto) { (New-CgBrush $c) } else { (New-CgTint $c 150) })
         } elseif ($p.On -eq $false) {
             $c = $(if ($auto) { $script:CgColor.Crit } else { $script:CgColor.Muted })
-            $sq.BorderBrush = (New-CgBrush $c); $sq.Background = (New-CgBrush $(if ($auto) { '#2A1215' } else { '#121418' })); $gl.Text = [string][char]0xE711; $gl.Foreground = (New-CgBrush $c)
+            $sq.BorderBrush = (New-CgTint $c 140); $sq.Background = (New-CgTint $c $(if ($auto) { 40 } else { 18 })); $gl.Text = [string][char]0xE711; $gl.Foreground = (New-CgBrush $c)
         } else {
-            $sq.BorderBrush = (New-CgBrush $script:CgColor.Strong); $sq.Background = (New-CgBrush '#0C0D10'); $gl.Text = '?'
+            $sq.BorderBrush = (New-CgBrush $script:CgColor.Strong); $sq.Background = (New-CgTint '#FFFFFF' 8); $gl.Text = '?'
             $gl.FontFamily = $win.FindResource('FontMono'); $gl.FontSize = 11; $gl.Foreground = (New-CgBrush $script:CgColor.Muted)
         }
         $sq.Child = $gl
@@ -154,7 +179,7 @@ function Update-CgAutoUi {
         $null = $grid.Children.Add($head)
 
         $body = New-Object System.Windows.Controls.StackPanel
-        $body.Margin = '32,6,0,0'
+        $body.Margin = '38,6,0,0'
         [System.Windows.Controls.Grid]::SetRow($body, 1)
         $line = $script:CgPartShort[$p.Key]; if (-not $line) { $line = $p.Why }
         $lt = New-CgText (T $line) 12.5 $script:CgColor.Dim
@@ -296,7 +321,8 @@ function Update-CgHealView {
         $row = New-Object System.Windows.Controls.Border
         $row.BorderBrush = (New-CgBrush $script:CgColor.Line)
         $row.BorderThickness = $(if ($first) { '0' } else { '0,1,0,0' })
-        $row.Padding = '18,10'
+        $row.Padding = '16,11'
+        $row.Margin = '6,0'
         $first = $false
         $dp = New-Object System.Windows.Controls.DockPanel
         $t = ''
@@ -305,9 +331,7 @@ function Update-CgHealView {
         $tm.FontFamily = $win.FindResource('FontMono'); $tm.Width = 92; $tm.TextWrapping = 'NoWrap'
         [System.Windows.Controls.DockPanel]::SetDock($tm, 'Left')
         $null = $dp.Children.Add($tm)
-        $mark = New-Object System.Windows.Shapes.Rectangle
-        $mark.Width = 6; $mark.Height = 6; $mark.Margin = '0,0,10,0'; $mark.VerticalAlignment = 'Center'
-        $mark.Fill = (New-CgBrush $(if ($h.Alarm) { $script:CgColor.Crit } elseif ($h.Ok) { $script:CgColor.Ok } else { $script:CgColor.Warn }))
+        $mark = New-CgDot $(if ($h.Alarm) { $script:CgColor.Crit } elseif ($h.Ok) { $script:CgColor.Ok } else { $script:CgColor.Warn })
         [System.Windows.Controls.DockPanel]::SetDock($mark, 'Left')
         $null = $dp.Children.Add($mark)
         $what = "$($h.Name)"

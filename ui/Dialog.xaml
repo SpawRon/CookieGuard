@@ -1,51 +1,56 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
-        ShowInTaskbar="False" SizeToContent="Height" Width="470" ResizeMode="NoResize"
+        ShowInTaskbar="False" SizeToContent="Height" Width="496" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner" Title="CookieGuard">
   <Window.Resources>
 <!--THEME-->
   </Window.Resources>
-  <!-- Диалог — та же плита, что и главное окно: прямые углы, рамка
-       линией. Тень оставлена только здесь и у окна разбора: диалог
-       висит над окном, и без тени его край сливается с фоном под ним. -->
-  <Border Background="{StaticResource WinBg}" BorderBrush="{StaticResource StrongLine}" BorderThickness="1" Margin="14">
-    <Border.Effect><DropShadowEffect BlurRadius="16" ShadowDepth="2" Opacity="0.5" Color="#000000"/></Border.Effect>
-    <Grid>
-      <Grid.RowDefinitions>
-        <RowDefinition Height="Auto"/>
-        <RowDefinition Height="Auto"/>
-        <RowDefinition Height="Auto"/>
-      </Grid.RowDefinitions>
+  <!-- Диалог — плита над окном. Тень живёт на отдельной
+       подложке: эффект на плите с текстом размыл бы буквы. Отступ —
+       место для тени, иначе окно обрезает её. Цвет вопроса — только у
+       круга со значком: розовый у необратимого, фиолетовый у обычного. -->
+  <Grid Margin="26">
+    <Border CornerRadius="22" Background="{StaticResource PopupBg}">
+      <Border.Effect><DropShadowEffect BlurRadius="44" ShadowDepth="12" Direction="270" Opacity="0.7" Color="#000000"/></Border.Effect>
+    </Border>
+    <Border CornerRadius="22" BorderBrush="{StaticResource StrongLine}" BorderThickness="1">
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
 
-      <!-- шапка: значок, заголовок, следствие -->
-      <Grid Grid.Row="0" Margin="24,22,24,0">
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="Auto"/>
-          <ColumnDefinition Width="*"/>
-        </Grid.ColumnDefinitions>
-        <Border x:Name="IconBg" Grid.Column="0" Width="38" Height="38" BorderBrush="{StaticResource StrongLine}" BorderThickness="1"
-                VerticalAlignment="Top" Margin="0,2,16,0">
-          <TextBlock x:Name="IconGlyph" Text="&#xE946;" Style="{StaticResource Glyph}" FontSize="17" Foreground="{StaticResource Accent}"/>
+        <!-- шапка: значок в цветном круге, заголовок, следствие -->
+        <Grid Grid.Row="0" Margin="26,26,26,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+          <Border x:Name="IconBg" Grid.Column="0" Width="46" Height="46" CornerRadius="23" BorderBrush="#598E7CFF" BorderThickness="1"
+                  Background="#268E7CFF" VerticalAlignment="Top" Margin="0,0,18,0">
+            <TextBlock x:Name="IconGlyph" Text="&#xE946;" Style="{StaticResource Glyph}" FontSize="19" Foreground="{StaticResource Accent}"/>
+          </Border>
+          <StackPanel Grid.Column="1" VerticalAlignment="Center">
+            <TextBlock x:Name="DlgTitle" Style="{StaticResource H2}" FontSize="19" LineHeight="25" TextWrapping="Wrap"/>
+            <TextBlock x:Name="DlgText" Style="{StaticResource Sub}" FontSize="13" Margin="0,8,0,0" LineHeight="20" Foreground="{StaticResource TextDim}"/>
+          </StackPanel>
+        </Grid>
+
+        <!-- то, о чём речь: путь, имя файла -->
+        <Border x:Name="DlgSubjectBox" Grid.Row="1" Background="#66000000" BorderBrush="{StaticResource Line}" BorderThickness="1"
+                CornerRadius="12" Margin="26,18,26,0" Padding="14,10" Visibility="Collapsed">
+          <TextBlock x:Name="DlgSubject" FontFamily="{StaticResource FontMono}" FontSize="11.5" Foreground="{StaticResource TextDim}"
+                     TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="60"/>
         </Border>
-        <StackPanel Grid.Column="1">
-          <TextBlock x:Name="DlgTitle" Style="{StaticResource H2}" TextWrapping="Wrap"/>
-          <TextBlock x:Name="DlgText" Style="{StaticResource Sub}" FontSize="13" Margin="0,7,0,0" LineHeight="19"/>
-        </StackPanel>
+
+        <!-- кнопки -->
+        <Border Grid.Row="2" Background="#08FFFFFF" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" CornerRadius="0,0,21,21"
+                Margin="0,24,0,0" Padding="26,16">
+          <StackPanel x:Name="DlgButtons" Orientation="Horizontal" HorizontalAlignment="Right"/>
+        </Border>
       </Grid>
-
-      <!-- то, о чём речь: путь, имя файла -->
-      <Border x:Name="DlgSubjectBox" Grid.Row="1" Background="{StaticResource NavBg}" BorderBrush="{StaticResource Line}" BorderThickness="1"
-              Margin="24,16,24,0" Padding="12,9" Visibility="Collapsed">
-        <TextBlock x:Name="DlgSubject" FontFamily="{StaticResource FontMono}" FontSize="11.5" Foreground="{StaticResource TextDim}"
-                   TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="60"/>
-      </Border>
-
-      <!-- кнопки: полоса темнее тела, как строка состояния главного окна -->
-      <Border Grid.Row="2" Background="{StaticResource NavBg}" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0"
-              Margin="0,22,0,0" Padding="24,16">
-        <StackPanel x:Name="DlgButtons" Orientation="Horizontal" HorizontalAlignment="Right"/>
-      </Border>
-    </Grid>
-  </Border>
+    </Border>
+  </Grid>
 </Window>

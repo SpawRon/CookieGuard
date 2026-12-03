@@ -8,12 +8,15 @@
 #  интерфейс читается как собранный на коленке, и доверия к
 #  тому, что он показывает, не прибавляет.
 #
-#  Вид «Монолит» (2.0). Окно — одна плита, а не россыпь
-#  карточек: области делят волосяные линии в один пиксель,
-#  углы у областей прямые, у кнопок — едва скруглённые. Карточки
-#  с тенями и скруглением просили глаз собирать страницу из
-#  кусков; линии на одном фоне читаются как таблица приборов,
-#  где у каждого показания своё место.
+#  Вид «Сияние» (4.0). Ровный тёмный фон, на нём плоские плиты со
+#  скруглением и тонкой кромкой: столбец разделов, страницы,
+#  разбор, диалоги. Цвет несёт смысл: фиолетовый — действие и
+#  выбор, зелёный — работает, янтарный — внимание, розовый —
+#  критично. Переливов и свечения нет (кроме следа луча радара).
+#  Числа крупные и тонкие, подписи — узким Bahnschrift, пути и
+#  время — моноширинным. Всё, что движется, движется медленно и
+#  только пока его видно. Страницы стоят у левого края и не шире
+#  колонки чтения: растянутое окно ничего не двигает.
 #
 #  ПОЧЕМУ БЕЗ СТОРОННИХ БИБЛИОТЕК. Готовый набор тем (WPF-UI,
 #  ModernWpf) дал бы похожий вид быстрее, но это чужие .dll
@@ -23,10 +26,9 @@
 #  двойные стандарты. Всё ниже — обычный XAML и шрифты, уже
 #  имеющиеся в Windows 10: Bahnschrift, Segoe UI, Consolas.
 #
-#  ТРИ ТОНА ЧЁРНОГО. Столбец разделов и рамка окна темнее
-#  страницы, кнопки и выбранная строка — светлее. Глубину дают
-#  тона и линии, а не тени: тень на тёмном фоне почти не видна
-#  и только размывает край.
+#  ТЕНЬ НА ПОДЛОЖКЕ. У диалогов и всплывающих списков тень живёт
+#  на отдельной подложке, а не на плите с текстом: эффект на
+#  контейнере размывает буквы.
 # ============================================================
 
 $ErrorActionPreference = 'SilentlyContinue'
@@ -99,11 +101,25 @@ function Add-CgWindowFadeIn {
     param($Window, [int]$Ms = 140)
     if (-not $Window) { return }
     $Window.Opacity = 0
+    # Плавающее окно (диалог, разбор) не только проявляется, но и чуть
+    # всплывает к глазам: 96 % → 100 % с замедлением в конце.
+    $pop = $null
+    if ($Window.AllowsTransparency -and $Window.Content -is [System.Windows.FrameworkElement]) {
+        $pop = New-Object System.Windows.Media.ScaleTransform(0.96, 0.96)
+        $Window.Content.RenderTransformOrigin = '0.5,0.5'
+        $Window.Content.RenderTransform = $pop
+    }
     $Window.Add_ContentRendered({
         $a = New-Object System.Windows.Media.Animation.DoubleAnimation
         $a.To = 1
         $a.Duration = New-Object System.Windows.Duration ([TimeSpan]::FromMilliseconds($Ms))
         $Window.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $a)
+        if ($pop) {
+            $s = New-Object System.Windows.Media.Animation.DoubleAnimation(1, (New-Object System.Windows.Duration ([TimeSpan]::FromMilliseconds($Ms + 120))))
+            $e = New-Object System.Windows.Media.Animation.CubicEase; $e.EasingMode = 'EaseOut'; $s.EasingFunction = $e
+            $pop.BeginAnimation([System.Windows.Media.ScaleTransform]::ScaleXProperty, $s)
+            $pop.BeginAnimation([System.Windows.Media.ScaleTransform]::ScaleYProperty, $s)
+        }
     }.GetNewClosure())
 }
 

@@ -36,6 +36,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
 . (Join-Path $PSScriptRoot 'lib\Ui.ScanBox.ps1')
 . (Join-Path $PSScriptRoot 'lib\Ui.Protect.ps1')
 . (Join-Path $PSScriptRoot 'lib\Ui.Live.ps1')
+. (Join-Path $PSScriptRoot 'lib\Ui.Tweaks.ps1')
 
 $ErrorActionPreference = 'Continue'
 
@@ -111,7 +112,7 @@ foreach ($n in @('ChipAdmin','ChipAudit','ChipMon','BtnScan','BtnMon','Cards','B
                  'CmbLang','LangSub','BtnLangRestart',
                  'AdStats','BtnAdInstall','BtnAdLists','BtnAdFolder',
                  # 3.3
-                 'ChipProtBtn','ChipProtDot','ChipMonBtn','PulseTrack','PulseBase','PulseBar',
+                 'ChipProtBtn','ChipProtDot','ChipMonBtn','PulseTrack','PulseBase',
                  'NavSettings','NavSettingsLabel','NavSettingsNum','NavVersion',
                  'NavBadgeGuard','NavBadgeGuardText','NavBadgeMon','NavBadgeMonText','NavBadgeFind','NavBadgeFindText','NavBadgeQuar','NavBadgeQuarText',
                  'HeroRing1','HeroRing2','HeroDisc','HeroShield','HeroGlyph','HeroPartsBtn','HeroParts','HeroPartsText',
@@ -120,8 +121,12 @@ foreach ($n in @('ChipAdmin','ChipAudit','ChipMon','BtnScan','BtnMon','Cards','B
                  'DbStats','DbSource','GridDb','KeyStat','HealList','HealEmpty','AboutText',
                  'MonHist','MonHistText','StatusGuardBtn','StatusDot','StatusGuard',
                  'Snack','SnackBar','SnackGlyph','SnackTitle','SnackText','SnackClose',
-                 'HeroGlow','HeroGlowStop','FindEmpty','FindEmptyHead','FindEmptySub','BtnFindEmptyScan',
-                 'PageBusy','PageBusyText','PageBusyStep')) {
+                 'FindEmpty','FindEmptyHead','FindEmptySub','BtnFindEmptyScan',
+                 'PageBusy','PageBusyText','PageBusyStep',
+                 # 4.0: небо окна, ядро обзора, метка раздела, страница «Windows»
+                 'NavHeadTune','NavGlow',
+                 'HeroSweep','HeroSweepFill','HeroSweepLine','HeroOrbit','InspScroll',
+                 'WinPage','WinScroll','WinRail','WinChips','WinGroups','WinRing','WinApplied','WinTotal')) {
     $ui[$n] = $win.FindName($n)
 }
 
@@ -321,24 +326,32 @@ function Set-Busy {
 }
 
 function New-Card {
-    param([string]$Title, [string]$Value, [string]$Color = '#ECEFF4', [string]$Sub = '')
+    param([string]$Title, [string]$Value, [string]$Color = '#EEF0FB', [string]$Sub = '')
     $b = New-Object System.Windows.Controls.Border
     $b.Style = $win.FindResource('Tile')
     $sp = New-Object System.Windows.Controls.StackPanel
+    # голова ячейки: светящаяся точка цвета значения и подпись
+    $hd = New-Object System.Windows.Controls.DockPanel
+    $dot = New-CgDot $Color
+    $dot.Width = 6; $dot.Height = 6; $dot.Margin = '0,0,10,0'
+    $null = $hd.Children.Add($dot)
     $t1 = New-Object System.Windows.Controls.TextBlock
-    $t1.Text = (T $Title); $t1.FontSize = 11.5
-    $t1.Foreground = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#7C8694'))
+    $t1.Text = (T $Title); $t1.FontSize = 12
+    $t1.FontFamily = $win.FindResource('FontLabel')
+    $t1.TextTrimming = 'CharacterEllipsis'
+    $t1.Foreground = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#6D7493'))
+    $null = $hd.Children.Add($t1)
     $t2 = New-Object System.Windows.Controls.TextBlock
-    $t2.Text = (T $Value); $t2.FontSize = 21; $t2.FontWeight = 'SemiBold'; $t2.Margin = '0,6,0,0'
+    $t2.Text = (T $Value); $t2.FontSize = 20; $t2.FontWeight = 'SemiBold'; $t2.Margin = '0,10,0,0'
     $t2.TextWrapping = 'Wrap'
     $t2.FontFamily = $win.FindResource('FontDisplay')
     $t2.Foreground = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString($Color))
-    $null = $sp.Children.Add($t1); $null = $sp.Children.Add($t2)
+    $null = $sp.Children.Add($hd); $null = $sp.Children.Add($t2)
     if ($Sub) {
         $t3 = New-Object System.Windows.Controls.TextBlock
         $t3.Text = (T $Sub); $t3.FontSize = 11; $t3.Margin = '0,4,0,0'; $t3.TextWrapping = 'Wrap'
         $t3.FontFamily = $win.FindResource('FontMono')
-        $t3.Foreground = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#7C8694'))
+        $t3.Foreground = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#6D7493'))
         $null = $sp.Children.Add($t3)
     }
     $b.Child = $sp
@@ -355,21 +368,21 @@ function Update-Cards {
     $fa = @($pv.Parts | Where-Object { $_.Key -eq 'fsaudit' })[0]
     $by = $(if ($fa -and "$($fa.Source)" -eq 'guard') { ' · ' + (T 'по данным сторожа') } else { '' })
     if ($fa -and $fa.On -eq $true) {
-        $null = $ui.Cards.Children.Add((New-Card 'Аудит доступа к файлам' 'включён' '#4ADE80' ((T 'Windows записывает, кто открывает cookie') + $by)))
+        $null = $ui.Cards.Children.Add((New-Card 'Аудит доступа к файлам' 'включён' '#36EBA6' ((T 'Windows записывает, кто открывает cookie') + $by)))
     } elseif ($fa -and $fa.On -eq $false) {
-        $null = $ui.Cards.Children.Add((New-Card 'Аудит доступа к файлам' 'выключен' '#FF5E5E' ((T 'Без него не видно, кто брал cookie') + $by)))
+        $null = $ui.Cards.Children.Add((New-Card 'Аудит доступа к файлам' 'выключен' '#FF4F7B' ((T 'Без него не видно, кто брал cookie') + $by)))
     } else {
-        $null = $ui.Cards.Children.Add((New-Card 'Аудит доступа к файлам' 'не видно' '#7C8694' 'Окну без прав не видно, а сторож не ответил'))
+        $null = $ui.Cards.Children.Add((New-Card 'Аудит доступа к файлам' 'не видно' '#6D7493' 'Окну без прав не видно, а сторож не ответил'))
     }
     $g = $pv.Guard
     if ($g.Alive -and (Test-CgGuardCurrent)) {
-        $null = $ui.Cards.Children.Add((New-Card 'Сторож' 'работает' '#4ADE80' ((T 'от SYSTEM · отметился {0} с назад') -f [int]$g.Age)))
+        $null = $ui.Cards.Children.Add((New-Card 'Сторож' 'работает' '#36EBA6' ((T 'от SYSTEM · отметился {0} с назад') -f [int]$g.Age)))
     } elseif ($g.Alive) {
-        $null = $ui.Cards.Children.Add((New-Card 'Сторож' 'старая версия' '#FFB340' 'Перезапустится сам или по «Починить»'))
+        $null = $ui.Cards.Children.Add((New-Card 'Сторож' 'старая версия' '#FFB648' 'Перезапустится сам или по «Починить»'))
     } elseif ($pv.Auto) {
-        $null = $ui.Cards.Children.Add((New-Card 'Сторож' 'молчит' '#FF5E5E' 'Не отмечался больше полутора минут'))
+        $null = $ui.Cards.Children.Add((New-Card 'Сторож' 'молчит' '#FF4F7B' 'Не отмечался больше полутора минут'))
     } else {
-        $null = $ui.Cards.Children.Add((New-Card 'Сторож' 'не установлен' '#7C8694' 'Без автозащиты наблюдение — только при открытом окне'))
+        $null = $ui.Cards.Children.Add((New-Card 'Сторож' 'не установлен' '#6D7493' 'Без автозащиты наблюдение — только при открытом окне'))
     }
     Update-CgProtChip $pv
 
@@ -378,21 +391,21 @@ function Update-Cards {
     $av = Use-CgProbe 'av'
     switch ($av.State) {
         'Defender' {
-            $col = '#4ADE80'; if (-not $av.Fresh) { $col = '#FFB340' }
+            $col = '#36EBA6'; if (-not $av.Fresh) { $col = '#FFB648' }
             $null = $ui.Cards.Children.Add((New-Card 'Антивирус' 'работает' $col ("{0} · базы: {1} дн." -f $av.Name, $av.SignatureAge)))
         }
         'Other' {
-            $col = '#4ADE80'; $sub = $av.Name
-            if (-not $av.Fresh) { $col = '#FFB340'; $sub += ' · базы устарели' }
+            $col = '#36EBA6'; $sub = $av.Name
+            if (-not $av.Fresh) { $col = '#FFB648'; $sub += ' · базы устарели' }
             $null = $ui.Cards.Children.Add((New-Card 'Антивирус' 'работает' $col $sub))
         }
         'Off' {
             $sub = 'Включите защиту в реальном времени'
             if ($av.Idle.Count) { $sub = '{0} установлен, но не защищает' -f ($av.Idle -join ', ') }
-            $null = $ui.Cards.Children.Add((New-Card 'Антивирус' 'выключен' '#FF5E5E' $sub))
+            $null = $ui.Cards.Children.Add((New-Card 'Антивирус' 'выключен' '#FF4F7B' $sub))
         }
         default {
-            $null = $ui.Cards.Children.Add((New-Card 'Антивирус' 'неизвестно' '#7C8694' 'Не удалось опросить Defender'))
+            $null = $ui.Cards.Children.Add((New-Card 'Антивирус' 'неизвестно' '#6D7493' 'Не удалось опросить Defender'))
         }
     }
 
@@ -401,30 +414,30 @@ function Update-Cards {
     # их не приняли за исключения того, кто работает.
     if ($null -ne $av.Exclusions) {
         if ($av.State -eq 'Other') {
-            if ($av.Exclusions) { $null = $ui.Cards.Children.Add((New-Card 'Исключения Defender' "$($av.Exclusions)" '#FFB340' 'Defender сейчас в запасе, но эти места он не проверит')) }
+            if ($av.Exclusions) { $null = $ui.Cards.Children.Add((New-Card 'Исключения Defender' "$($av.Exclusions)" '#FFB648' 'Defender сейчас в запасе, но эти места он не проверит')) }
         }
-        elseif ($av.Exclusions) { $null = $ui.Cards.Children.Add((New-Card 'Исключения антивируса' "$($av.Exclusions)" '#FFB340' 'Эти места Defender не проверяет')) }
-        else { $null = $ui.Cards.Children.Add((New-Card 'Исключения антивируса' 'нет' '#4ADE80' '')) }
+        elseif ($av.Exclusions) { $null = $ui.Cards.Children.Add((New-Card 'Исключения антивируса' "$($av.Exclusions)" '#FFB648' 'Эти места Defender не проверяет')) }
+        else { $null = $ui.Cards.Children.Add((New-Card 'Исключения антивируса' 'нет' '#36EBA6' '')) }
     }
 
     $brs = Get-CgBrowsers
     $tfCount = Use-CgProbe 'targets'
-    $null = $ui.Cards.Children.Add((New-Card 'Под наблюдением' ("{0} файлов" -f $tfCount) '#ECEFF4' (($brs | ForEach-Object { $_.Name }) -join ', ')))
+    $null = $ui.Cards.Children.Add((New-Card 'Под наблюдением' ("{0} файлов" -f $tfCount) '#EEF0FB' (($brs | ForEach-Object { $_.Name }) -join ', ')))
 
     $bd = Get-CgBaselineDate
     if ($bd) {
-        $null = $ui.Cards.Children.Add((New-Card 'Эталон системы' $bd.ToString('dd.MM.yyyy') '#4ADE80' ('снят в ' + $bd.ToString('HH:mm'))))
+        $null = $ui.Cards.Children.Add((New-Card 'Эталон системы' $bd.ToString('dd.MM.yyyy') '#36EBA6' ('снят в ' + $bd.ToString('HH:mm'))))
     } else {
-        $null = $ui.Cards.Children.Add((New-Card 'Эталон системы' 'не снят' '#7C8694' 'Изменения в системе не отслеживаются'))
+        $null = $ui.Cards.Children.Add((New-Card 'Эталон системы' 'не снят' '#6D7493' 'Изменения в системе не отслеживаются'))
     }
 
     if ($app.LastScan) {
         $c = @($app.Findings | Where-Object { $_.Severity -eq 'CRIT' }).Count
         $w = @($app.Findings | Where-Object { $_.Severity -eq 'WARN' }).Count
-        $col = '#4ADE80'; if ($w) { $col = '#FFB340' }; if ($c) { $col = '#FF5E5E' }
+        $col = '#36EBA6'; if ($w) { $col = '#FFB648' }; if ($c) { $col = '#FF4F7B' }
         $null = $ui.Cards.Children.Add((New-Card 'Последняя проверка' ("{0} критичных, {1} внимание" -f $c, $w) $col $app.LastScan.ToString('dd.MM.yyyy HH:mm')))
     } else {
-        $null = $ui.Cards.Children.Add((New-Card 'Последняя проверка' 'не выполнялась' '#7C8694' 'Нажмите «Проверить систему»'))
+        $null = $ui.Cards.Children.Add((New-Card 'Последняя проверка' 'не выполнялась' '#6D7493' 'Нажмите «Проверить систему»'))
     }
 
     Update-CgHero $bd
@@ -516,11 +529,11 @@ function Update-CgHero {
 # только когда есть что разбирать: пустая панель на полэкрана
 # занимала бы место и ничего не сообщала.
 $script:CgSevMap = @{
-    'CRIT' = @('КРИТИЧНО',         '#FF5E5E')
-    'WARN' = @('ТРЕБУЕТ ВНИМАНИЯ', '#FFB340')
-    'NOTE' = @('ЗАМЕТКА',          '#7CC4FF')
-    'OK'   = @('НОРМА',            '#4ADE80')
-    'INFO' = @('СВЕДЕНИЯ',         '#7C8694')
+    'CRIT' = @('КРИТИЧНО',         '#FF4F7B')
+    'WARN' = @('ТРЕБУЕТ ВНИМАНИЯ', '#FFB648')
+    'NOTE' = @('ЗАМЕТКА',          '#6BB6FF')
+    'OK'   = @('НОРМА',            '#36EBA6')
+    'INFO' = @('СВЕДЕНИЯ',         '#6D7493')
 }
 
 function Show-Detail {
@@ -540,7 +553,7 @@ function Show-Detail {
     $sev = ''
     if ($Item.PSObject.Properties['Severity']) { $sev = [string]$Item.Severity }
     $m = $script:CgSevMap[$sev]
-    if (-not $m) { $m = @('ПОДРОБНОСТИ', '#7C8694') }
+    if (-not $m) { $m = @('ПОДРОБНОСТИ', '#6D7493') }
     $ui.InspKind.Text = (T $m[0])
     $ui.InspKind.Foreground = $m[1]
 
@@ -982,10 +995,10 @@ function Update-DnsStats {
         $ui.DnsStats.Foreground = 'LightGreen'
     } elseif ($on.Count) {
         $ui.DnsStats.Text = (T "включён частично ($($on.Count) из $($st.Count))")
-        $ui.DnsStats.Foreground = '#FFB340'
+        $ui.DnsStats.Foreground = '#FFB648'
     } else {
         $ui.DnsStats.Text = (T "выключен (сейчас: $($st[0].ServersText))")
-        $ui.DnsStats.Foreground = '#7C8694'
+        $ui.DnsStats.Foreground = '#6D7493'
     }
 }
 
@@ -1135,10 +1148,10 @@ function Update-GuardStats {
     if ($t) {
         $live = Test-CgGuardAlive
         if ($live) { $ui.GuardStats.Text = (T 'установлен, работает'); $ui.GuardStats.Foreground = 'LightGreen' }
-        else { $ui.GuardStats.Text = (T 'установлен (сердцебиения пока нет)'); $ui.GuardStats.Foreground = '#FFB340' }
+        else { $ui.GuardStats.Text = (T 'установлен (сердцебиения пока нет)'); $ui.GuardStats.Foreground = '#FFB648' }
     } else {
         $ui.GuardStats.Text = (T 'не установлен — защита только при открытом окне')
-        $ui.GuardStats.Foreground = '#7C8694'
+        $ui.GuardStats.Foreground = '#6D7493'
     }
     Sync-CgToggles
 }
@@ -1239,11 +1252,11 @@ $monScript = {
 
 function Set-CgMonChip {
     if (-not $sync.Running) {
-        $ui.ChipMon.Text = (T 'монитор: остановлен'); $ui.ChipMon.Foreground = '#7C8694'
+        $ui.ChipMon.Text = (T 'монитор: остановлен'); $ui.ChipMon.Foreground = '#6D7493'
     } elseif ($sync.Mode -eq 'guard') {
-        $ui.ChipMon.Text = (T 'монитор: от сторожа'); $ui.ChipMon.Foreground = '#4ADE80'
+        $ui.ChipMon.Text = (T 'монитор: от сторожа'); $ui.ChipMon.Foreground = '#36EBA6'
     } else {
-        $ui.ChipMon.Text = (T 'монитор: работает'); $ui.ChipMon.Foreground = '#4ADE80'
+        $ui.ChipMon.Text = (T 'монитор: работает'); $ui.ChipMon.Foreground = '#36EBA6'
     }
 }
 
@@ -1823,7 +1836,7 @@ function Update-CgAdStats {
     elseif ($st.Copied) { $parts += 'списки опасных сайтов ещё не скачаны' }
     if ($st.Copied -and -not $st.Task) { $parts += 'сами списки не обновляются: задачи «CookieGuard Lists» нет' }
     $ui.AdStats.Text = ((@($parts) | ForEach-Object { $x = "$(T $_)"; $x.Substring(0, 1).ToUpper() + $x.Substring(1) }) -join '. ') + '.'
-    if (@($st.LoadedIn).Count) { $ui.AdStats.Foreground = '#4ADE80' } else { $ui.AdStats.Foreground = '#7C8694' }
+    if (@($st.LoadedIn).Count) { $ui.AdStats.Foreground = '#36EBA6' } else { $ui.AdStats.Foreground = '#6D7493' }
 }
 
 function Open-CgAdBlockSteps {
@@ -2467,10 +2480,12 @@ $win.Add_StateChanged({
 # 14), а порядок разделов в столбце задаёт эта карта.
 # 3.3: столбец сгруппирован по смыслу — «сейчас» (обзор, защита,
 # монитор), «разбор системы», «хранилище»; параметры прибиты к низу.
-$script:CgNavToPage = @{ 0 = 0; 1 = 1; 2 = 3; 4 = 4; 5 = 2; 6 = 5; 7 = 6; 8 = 7; 9 = 8; 10 = 12; 11 = 13; 13 = 9; 14 = 10; 15 = 11 }
+# 4.0: группа «настройка» со страницей «Windows» (вкладка 15) встала
+# между разбором системы и хранилищем.
+$script:CgNavToPage = @{ 0 = 0; 1 = 1; 2 = 3; 4 = 4; 5 = 2; 6 = 5; 7 = 6; 8 = 7; 9 = 8; 10 = 12; 11 = 13; 13 = 15; 15 = 9; 16 = 10; 17 = 11 }
 $script:CgPageByKey = @{
     'over' = 0; 'guard' = 1; 'files' = 2; 'mon' = 3; 'find' = 4; 'proc' = 5; 'ext' = 6
-    'auto' = 7; 'run' = 8; 'quar' = 9; 'trust' = 10; 'log' = 11; 'net' = 12; 'appdata' = 13; 'settings' = 14
+    'auto' = 7; 'run' = 8; 'quar' = 9; 'trust' = 10; 'log' = 11; 'net' = 12; 'appdata' = 13; 'settings' = 14; 'win' = 15
 }
 
 function Show-CgPage {
@@ -2487,6 +2502,7 @@ function Show-CgPage {
     $ui.Nav.SelectedIndex = -1
     $ui.NavSettings.Tag = 'on'
     $ui.Tabs.SelectedIndex = $idx
+    Move-CgNavGlow
     Sync-CgInspectorToPage
     Update-CgAbout
     if (Get-Command Start-CgPageFade -ErrorAction SilentlyContinue) { Start-CgPageFade }
@@ -2523,6 +2539,8 @@ $ui.Nav.Add_SelectionChanged({
         # Сеть и AppData считаются при первом открытии раздела
         if ($script:CgNavToPage[$i] -eq $script:CgPageByKey['net'] -and $null -eq $app.Net) { Refresh-Net }
         if ($script:CgNavToPage[$i] -eq $script:CgPageByKey['appdata'] -and $null -eq $app.AppData) { Refresh-AppData }
+        # Настройки Windows перечитываются при каждом открытии страницы
+        if ($script:CgNavToPage[$i] -eq $script:CgPageByKey['win']) { Update-CgTweaksPage }
         # Плиты защиты — сразу из последнего опроса, свежий идёт в фоне
         # (живой опрос частей занимает полторы секунды, окно замирало)
         if ($script:CgNavToPage[$i] -eq $script:CgPageByKey['guard'] -and $ui.AutoPartsBox.Visibility -eq 'Visible') {
@@ -2533,6 +2551,7 @@ $ui.Nav.Add_SelectionChanged({
             } else { Update-CgAutoUi }
         }
         if (Get-Command Start-CgPageFade -ErrorAction SilentlyContinue) { Start-CgPageFade }
+        Move-CgNavGlow
     }
 })
 $ui.Nav.SelectedIndex = 0
@@ -2571,12 +2590,12 @@ function New-CgAnim {
 function Start-CgPageFade {
     $ui.Tabs.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $null)
     $ui.Tabs.Opacity = 0
-    $ui.Tabs.BeginAnimation([System.Windows.UIElement]::OpacityProperty, (New-CgAnim 1 180))
+    $ui.Tabs.BeginAnimation([System.Windows.UIElement]::OpacityProperty, (New-CgAnim 1 220))
     $tt = $ui.Tabs.RenderTransform
     if ($tt -is [System.Windows.Media.TranslateTransform]) {
         $tt.BeginAnimation([System.Windows.Media.TranslateTransform]::YProperty, $null)
-        $tt.Y = 10
-        $tt.BeginAnimation([System.Windows.Media.TranslateTransform]::YProperty, (New-CgAnim 0 240))
+        $tt.Y = 14
+        $tt.BeginAnimation([System.Windows.Media.TranslateTransform]::YProperty, (New-CgAnim 0 320))
     }
 }
 
@@ -2592,9 +2611,23 @@ function Show-CgDetailPanel {
     $ui.Inspector.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $null)
     $ui.Inspector.Width = 0
     $ui.Inspector.Opacity = 0
-    $ui.Inspector.BeginAnimation([System.Windows.FrameworkElement]::WidthProperty, (New-CgAnim 412 230))
+    # В узком окне разбор уже: таблице слева нужно место под строки
+    $room = $ui.Tabs.ActualWidth
+    $iw = [Math]::Round([Math]::Max(340, [Math]::Min(412, $room * 0.4)))
+    $ui.Inspector.BeginAnimation([System.Windows.FrameworkElement]::WidthProperty, (New-CgAnim $iw 230))
     $ui.Inspector.BeginAnimation([System.Windows.UIElement]::OpacityProperty, (New-CgAnim 1 230))
 }
+
+# Подробности и кнопки разбора прокручиваются вместе. Колесо над
+# подробностями, которым некуда прокручиваться самим, крутит общий
+# список — иначе поле подробностей «съедало» бы колесо.
+$ui.DetailBox.Add_PreviewMouseWheel({
+    param($s, $e)
+    if ($s.ExtentHeight -le $s.ViewportHeight + 1) {
+        $e.Handled = $true
+        $ui.InspScroll.ScrollToVerticalOffset($ui.InspScroll.VerticalOffset - $e.Delta / 3)
+    }
+})
 
 $script:CgNavLabels = @()
 foreach ($it in $ui.Nav.Items) {
@@ -2623,11 +2656,14 @@ function Set-CgNavCollapsed {
     $ui.NavActions.Visibility     = $lbl
     $ui.NavActionsMini.Visibility = $mini
     $ui.NavHeadWatch.Visibility   = $lbl
+    $ui.NavHeadTune.Visibility    = $lbl
     $ui.NavHeadAnalyse.Visibility = $lbl
 
-    $w = 252
-    if ($On) { $w = 58 }
+    $w = 244
+    if ($On) { $w = 72 }
     $ui.NavPanel.BeginAnimation([System.Windows.FrameworkElement]::WidthProperty, (New-CgAnim $w 230))
+    # заголовки групп ушли или вернулись — строки сдвинулись, метка следом
+    $null = $win.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Loaded, [action] { Move-CgNavGlow -Instant })
 
     if ($On) { $ui.BtnNavToggle.ToolTip = (T 'Развернуть столбец разделов') }
     else     { $ui.BtnNavToggle.ToolTip = (T 'Свернуть столбец разделов') }
@@ -2639,9 +2675,11 @@ $ui.BtnScanFilesMini.Add_Click({ Invoke-CgButton $ui.BtnScanFiles })
 $ui.BtnMonMini.Add_Click({ Invoke-CgButton $ui.BtnMon })
 $ui.HeroGo.Add_Click({ if ("$($ui.HeroGo.Tag)" -eq 'scan') { Invoke-CgButton $ui.BtnScan } else { Show-CgPage 'find' } })
 $ui.BtnFindEmptyScan.Add_Click({ Invoke-CgButton $ui.BtnScan })
-# Плиты защиты: три в ряд, а когда справа открыт разбор и места мало — две
+# Плиты защиты: три в ряд, а когда справа открыт разбор и места мало — две.
+# Порог у самой малой ширины окна: растягивая окно, человек не видит,
+# как плиты перескакивают из ряда в ряд.
 $ui.AutoPartsBox.Add_SizeChanged({
-    $c = $(if ($ui.AutoPartsBox.ActualWidth -lt 860) { 2 } else { 3 })
+    $c = $(if ($ui.AutoPartsBox.ActualWidth -lt 780) { 2 } else { 3 })
     if ($ui.AutoParts.Columns -ne $c) { $ui.AutoParts.Columns = $c }
 })
 # 3.3: всё, что говорит о состоянии, ведёт туда, где его видно целиком
@@ -2667,7 +2705,8 @@ $script:CgSearchPages = @(
     @{ Key = 'auto';  Name = 'Автозапуск' }, @{ Key = 'run';   Name = 'Запуски' },
     @{ Key = 'quar';  Name = 'Карантин' },   @{ Key = 'trust'; Name = 'Доверенные' },
     @{ Key = 'log';   Name = 'Журнал' },     @{ Key = 'net';   Name = 'Сеть' },
-    @{ Key = 'appdata'; Name = 'AppData' },  @{ Key = 'settings'; Name = 'Параметры' }
+    @{ Key = 'appdata'; Name = 'AppData' },  @{ Key = 'settings'; Name = 'Параметры' },
+    @{ Key = 'win';   Name = 'Windows' }
 )
 
 function Get-CgGridFor {
@@ -2702,7 +2741,7 @@ function Add-CgSearchResult {
     $t2.FontSize = 11
     $t2.Margin = '0,2,0,0'
     $t2.TextTrimming = 'CharacterEllipsis'
-    $t2.Foreground = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#7C8694'))
+    $t2.Foreground = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#6D7493'))
     $null = $sp.Children.Add($t1)
     $null = $sp.Children.Add($t2)
     $li.Content = $sp
@@ -2823,7 +2862,7 @@ function Update-CgVersionText {
     } else {
         $ui.UpdStats.Text = (T 'версия не отмечена — нажмите «Проверить»')
     }
-    $ui.UpdStats.Foreground = '#7C8694'
+    $ui.UpdStats.Foreground = '#6D7493'
     $script:CgPendingUpdate = $null
 }
 
@@ -2834,7 +2873,7 @@ $ui.BtnUpdCheck.Add_Click({
 
     if (-not $r.Ok) {
         $ui.UpdStats.Text = (T 'проверить не удалось')
-        $ui.UpdStats.Foreground = '#FFB340'
+        $ui.UpdStats.Foreground = '#FFB648'
         $null = Show-CgDialog -Title 'Не удалось проверить обновления' -Text $r.Error `
             -Subject "$script:CgRepoOwner/$script:CgRepoName ($script:CgRepoBranch)" -Kind 'warn'
         return
@@ -2842,7 +2881,7 @@ $ui.BtnUpdCheck.Add_Click({
 
     if (-not $r.HasUpdate) {
         $ui.UpdStats.Text = ((T 'установлена последняя версия: {0}') -f $r.Latest.Short)
-        $ui.UpdStats.Foreground = '#4ADE80'
+        $ui.UpdStats.Foreground = '#36EBA6'
         Set-Status 'Обновлений нет — «Обновить» поставит ту же версию заново'
         return
     }
@@ -2851,7 +2890,7 @@ $ui.BtnUpdCheck.Add_Click({
     $when = ''
     if ($r.Latest.Date) { $when = $r.Latest.Date.ToLocalTime().ToString('dd.MM.yyyy HH:mm') }
     $ui.UpdStats.Text = ((T 'есть обновление: {0} от {1}') -f $r.Latest.Short, $when)
-    $ui.UpdStats.Foreground = '#3B9EFF'
+    $ui.UpdStats.Foreground = '#8E7CFF'
     Set-Status ('Доступно обновление: ' + $r.Latest.Message)
 })
 
@@ -2986,7 +3025,7 @@ function Sync-CgToggles {
 # Плиты частей автозащиты, «Починить» и ответ сторожа — в lib\Ui.Protect.ps1
 
 function New-CgText {
-    param([string]$Text, [double]$Size = 13, [string]$Color = '#ECEFF4', [string]$Margin = '0')
+    param([string]$Text, [double]$Size = 13, [string]$Color = '#EEF0FB', [string]$Margin = '0')
     $t = New-Object System.Windows.Controls.TextBlock
     $t.Text = $Text; $t.FontSize = $Size; $t.Foreground = $Color; $t.TextWrapping = 'Wrap'; $t.Margin = $Margin
     return $t
@@ -3273,10 +3312,17 @@ function Invoke-CgLateInit {
 # Окно отрисовалось — только теперь опрашиваем систему, и то с низким
 # приоритетом очереди, чтобы интерфейс успел стать отзывчивым.
 $win.Add_ContentRendered({
+    Move-CgNavGlow -Instant
+    Start-CgOrbit
     Set-Status 'Опрашиваю систему...'
     $null = $win.Dispatcher.BeginInvoke(
         [System.Windows.Threading.DispatcherPriority]::Background,
         [action] { Invoke-CgLateInit })
 })
+
+# Страница «Windows»: обработчики настроек (lib\Ui.Tweaks.ps1), кольцо
+# и оглавление (lib\Ui.Live.ps1)
+Initialize-CgTweaksUi
+Initialize-CgWinChrome
 
 $null = $win.ShowDialog()

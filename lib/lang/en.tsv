@@ -2262,3 +2262,102 @@ AppData — место, куда любая программа пишет без
 Так работают сети вредной рекламы: однажды выпросив «Разрешить уведомления», сайт месяцами шлёт «вирус обнаружен», «вы выиграли» и ссылки на мошеннические страницы — даже когда сам сайт закрыт.	This is how malicious ad networks work: once they get "Allow notifications", the site keeps sending "virus detected", "you won" and links to scam pages for months, even when the site itself is closed.
 В списках опасных сайтов его нет. Если вы не помните, что разрешали ему уведомления, — отзовите: этим чаще всего пользуются сайты, которые потом шлют спам и ссылки на мошенников.	It is not on the dangerous-site lists. If you do not remember allowing its notifications, revoke them: this is mostly used by sites that later send spam and scam links.
 Как отозвать: откройте в {0} адрес {1}, найдите сайт в разделе «Разрешено» и выберите «Удалить» или «Блокировать».	To revoke: open {1} in {0}, find the site under "Allowed" and choose "Remove" or "Block".
+# ---- Windows page (lib\Ui.Tweaks.ps1, lib\Tweaks.ps1, scripts\Take-Ownership.ps1, scripts\Check-File.ps1) ----
+CookieGuard вернёт прежние значения {0} настроек — ровно те, что были до его изменений.	CookieGuard will restore the previous values of {0} settings — exactly what they were before it changed them.
+CookieGuard ещё ничего не менял в Windows.	CookieGuard has not changed anything in Windows yet.
+Вернуть всё как было?	Put everything back as it was?
+Возвращать нечего	Nothing to put back
+Возвращено как было	Put back as it was
+Всё рекомендуемое уже сделано	Everything recommended is already done
+Выключено {0} из {1}. Всё рекомендуемое уже сделано.	{0} of {1} turned off. Everything recommended is already done.
+Выключено {0} из {1}. Рекомендуем ещё {2} — кнопка «Рекомендуемое» включит их разом, перед этим создав точку восстановления.	{0} of {1} turned off. We recommend {2} more — the Recommended button applies them at once, after creating a restore point.
+Готово: {0}	Done: {0}
+Готово: {0}, не удалось: {1}.	Done: {0}, failed: {1}.
+Готово: вы владелец, объектов: {0}.	Done: you own it, items: {0}.
+Не всё получилось: {0} из {1}	Not everything worked: {0} of {1}
+Не нашёл:	Not found:
+Не получилось	It did not work
+Не стал менять владельца:	Did not change the owner:
+Окно открыто без прав администратора: доступны только настройки вашей учётной записи.	The window is open without administrator rights: only your account's settings are available.
+Окно открыто от имени другой учётной записи: настройки учётной записи заблокированы, чтобы не лечь ей вместо вас.	The window is open under another account: account settings are locked so they do not land on it instead of you.
+Окно открыто от имени другой учётной записи: настройки легли бы ей, а не вам.	The window is open under another account: the settings would land on it, not on you.
+Открыть этот отпечаток на VirusTotal? Уйдёт только он, сам файл останется у вас.	Open this fingerprint on VirusTotal? Only the fingerprint is sent; the file stays with you.
+Перед изменениями CookieGuard создаст точку восстановления системы. Любую строку потом можно вернуть на странице по отдельности или кнопкой «Вернуть всё». Параметры Windows и Edge после этого могут писать «Некоторыми параметрами управляет организация» — так они отмечают любые политики, чужого управления здесь нет.	Before the changes CookieGuard creates a system restore point. Any row can be put back later on the page, one by one or with Put everything back. Windows and Edge settings may then say "Some settings are managed by your organization" — that is how they mark any policy; nobody else is managing your PC.
+Перезапускаю Проводник...	Restarting Explorer...
+Подождите	Please wait
+Подпись в порядке: {0}	Signature is valid: {0}
+Подпись есть, но её сертификату Windows не доверяет: {0}	Signed, but Windows does not trust the certificate: {0}
+Подпись есть, но файл изменён после подписания. Так выглядит подделка или повреждённая копия.	Signed, but the file was changed after signing. That is what a fake or a damaged copy looks like.
+Подпись не проверилась: {0}	The signature could not be checked: {0}
+Предыдущая настройка Windows ещё идёт.	The previous Windows change is still running.
+Применить	Apply
+Рекомендуемые настройки Windows	Recommended Windows settings
+Сделать администраторов владельцами папки и всего, что в ней, и дать полный доступ администраторам и вам?	Make Administrators the owners of the folder and everything in it, and give full access to Administrators and you?
+Сделать администраторов владельцами файла и дать полный доступ администраторам и вам?	Make Administrators the owners of the file and give full access to Administrators and you?
+Создаю точку восстановления системы...	Creating a system restore point...
+Точка восстановления создана.	Restore point created.
+Точку восстановления Windows создать не дала (защита системы выключена или точка уже была сегодня).	Windows did not allow a restore point (System Protection is off, or one was already made today).
+Файл не подписан. Это не приговор, но установщики и программы известных компаний подписаны почти всегда.	The file is not signed. That is not a verdict, but installers and programs from known companies are almost always signed.
+Файл не читается: его держит другая программа или нет доступа.	The file cannot be read: another program holds it, or there is no access.
+Часть изменений вступит в силу после выхода из системы и входа снова.	Some changes take effect after you sign out and back in.
+Часть изменений вступит в силу после перезагрузки.	Some changes take effect after a restart.
+Читаю настройки Windows...	Reading Windows settings...
+Читаю состояние Windows...	Reading the state of Windows...
+Что изменится:	What changes:
+Чтобы увидеть изменения в Проводнике и на панели задач, перезапустите Проводник.	To see the changes in Explorer and on the taskbar, restart Explorer.
+Этот компьютер в программе предварительной оценки: строка остановит новые сборки.	This PC is in the Windows Insider Program: this row will stop new builds.
+байт	bytes
+безопасно	safe
+есть оговорка	has a catch
+осторожно	careful
+как в Windows	as in Windows
+можно сделать	can be done
+не относится	not applicable
+сделано	done
+после выхода из системы	after signing out
+после перезагрузки	after a restart
+после перезапуска Проводника	after restarting Explorer
+Забыть	Forget
+установлен	installed
+нечего забывать	nothing to forget
+есть отключённые	unplugged ones found
+папки на месте	folders in place
+папки в OneDrive	folders in OneDrive
+Сначала верните папки из OneDrive (строка выше): иначе Рабочий стол и Документы будут смотреть в папку, которую больше никто не ведёт.	First bring the folders back from OneDrive (the row above): otherwise Desktop and Documents will point to a folder nobody maintains any more.
+Установщик OneDrive отработал, но OneDrive остался.	The OneDrive installer finished, but OneDrive is still there.
+Нужны права администратора: перезапустите CookieGuard от имени администратора.	Administrator rights are needed: restart CookieGuard as administrator.
+Путь не читается.	The path cannot be read.
+Это корень диска. Смена владельца всего диска ломает права системы.	This is a drive root. Changing the owner of a whole drive breaks system permissions.
+Это корень профиля пользователя. Выберите папку внутри профиля.	This is the root of a user profile. Pick a folder inside the profile.
+Это папка Windows. Её файлами владеет TrustedInstaller, и смена владельца ломает обновления и восстановление системы.	This is the Windows folder. TrustedInstaller owns its files, and changing the owner breaks updates and system recovery.
+Это папка всех профилей. Смена её владельца ломает вход в Windows.	This is the folder of all profiles. Changing its owner breaks signing in to Windows.
+Это сама папка Program Files. Выберите папку конкретной программы внутри неё.	This is Program Files itself. Pick the folder of a specific program inside it.
+Это сама папка ProgramData. Выберите папку конкретной программы внутри неё.	This is ProgramData itself. Pick the folder of a specific program inside it.
+Это служебная папка Windows.	This is a Windows system folder.
+Это служебные данные Windows и Защитника в ProgramData.	This is Windows and Defender service data in ProgramData.
+Это хранилище приложений Microsoft Store. После смены владельца приложения перестают запускаться и обновляться.	This is the Microsoft Store app storage. After an owner change, apps stop starting and updating.
+страницы Параметров уже настроены по-другому (showonly)	Settings pages are already configured another way (showonly)
+Стать владельцем	Take ownership
+Проверить файл (CookieGuard)	Check file (CookieGuard)
+Перезапустить Проводник	Restart Explorer
+не удалось забыть {0} из {1}	could not forget {0} of {1}
+частично	partly
+# ---- 4.0 «Сияние»: главное окно и страница «Windows» (ui\Main.xaml, ui\Inspector.xaml) ----
+ОБЗОР	OVERVIEW
+МОНИТОР	MONITOR
+НАСТРОЙКА	TUNING
+ПАРАМЕТРЫ	SETTINGS
+РАЗДЕЛЫ	SECTIONS
+РАЗБОР НАХОДКИ	FINDING BREAKDOWN
+Части защиты по кругу. Щелчок — страница «Защита».	Protection parts around the circle. Click to open the Protection page.
+включается разом и стартует с Windows	turns on all at once and starts with Windows
+Windows без лишнего	Windows without the extras
+Телеметрия, реклама, ИИ, лишние службы и приложения. Каждый переключатель возвращается обратно одним щелчком.	Telemetry, ads, AI, needless services and apps. Every switch goes back with one click.
+Рекомендуемое	Recommended
+Вернуть всё как было	Put everything back
+Перечитать настройки Windows	Re-read Windows settings
+Найти настройку	Find a setting
+Ничего не нашлось	Nothing found
+Попробуйте другое слово: название, службу или приложение.	Try another word: a name, a service or an app.
+рекомендуем	recommended
+из	of

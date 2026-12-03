@@ -21,15 +21,14 @@ function Set-CgDialogOwner { param($Window) $script:CgDialogOwner = $Window }
 
 $script:CgDialogXaml = Read-CgText 'ui\Dialog.xaml'
 
-# Цвет несёт только сам значок. Квадрат обведён той же линией,
-# что значки настроек в главном окне: цветная заливка под ним
-# спорила бы за внимание с красной кнопкой «Обезвредить».
+# Цвет вопроса несут значок, его светящийся круг и свет в углу
+# плиты: необратимое видно розовым ещё до того, как прочитан текст.
 $script:CgDialogKinds = @{
-    'info'     = @('&#xE946;', '#3B9EFF')
-    'question' = @('&#xE9CE;', '#3B9EFF')
-    'ok'       = @('&#xE930;', '#4ADE80')
-    'warn'     = @('&#xE7BA;', '#FFB340')
-    'danger'   = @('&#xE730;', '#FF5E5E')
+    'info'     = @('&#xE946;', '#8E7CFF')
+    'question' = @('&#xE9CE;', '#8E7CFF')
+    'ok'       = @('&#xE930;', '#36EBA6')
+    'warn'     = @('&#xE7BA;', '#FFB648')
+    'danger'   = @('&#xE730;', '#FF4F7B')
 }
 
 # ------------------------------------------------------------
@@ -58,6 +57,10 @@ function Show-CgDialog {
     $w = New-CgWindow $xaml
 
     $w.FindName('IconGlyph').Foreground = $k[1]
+    $kc = [System.Windows.Media.ColorConverter]::ConvertFromString($k[1])
+    $tint = { param([int]$A) $b = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.Color]::FromArgb([byte]$A, $kc.R, $kc.G, $kc.B)); $b.Freeze(); $b }
+    $ib = $w.FindName('IconBg')
+    $ib.Background = (& $tint 38); $ib.BorderBrush = (& $tint 96)
     $w.FindName('DlgTitle').Text = $Title
     $tb = $w.FindName('DlgText')
     if ($Text) { $tb.Text = $Text } else { $tb.Visibility = 'Collapsed' }
@@ -199,14 +202,14 @@ function Show-CgTrustDialog {
         $t1.Text = T "$($o.Title)"
         $t1.FontSize = 13.5
         $t1.FontWeight = 'SemiBold'
-        $t1.Foreground = '#ECEFF4'
+        $t1.Foreground = '#EEF0FB'
         $t1.TextWrapping = 'Wrap'
         $t2 = New-Object System.Windows.Controls.TextBlock
         $t2.Text = T "$($o.Hint)"
         $t2.FontSize = 12
         $t2.Margin = '0,4,0,0'
         $t2.TextWrapping = 'Wrap'
-        $t2.Foreground = $(if ($o.Safe -eq 'risky') { '#FFB340' } else { '#7C8694' })
+        $t2.Foreground = $(if ($o.Safe -eq 'risky') { '#FFB648' } else { '#6D7493' })
         $null = $sp.Children.Add($t1)
         $null = $sp.Children.Add($t2)
         $r.Content = $sp
@@ -281,7 +284,7 @@ function Show-CgChecklistDialog {
         $t1 = New-Object System.Windows.Controls.TextBlock
         $t1.Text = T "$($it.Title)"
         $t1.TextWrapping = 'Wrap'
-        $t1.Foreground = $(if ($it.Risky) { '#FFB340' } else { '#ECEFF4' })
+        $t1.Foreground = $(if ($it.Risky) { '#FFB648' } else { '#EEF0FB' })
         $null = $sp.Children.Add($t1)
         if ($it.Sub) {
             $t2 = New-Object System.Windows.Controls.TextBlock
@@ -289,7 +292,7 @@ function Show-CgChecklistDialog {
             $t2.FontSize = 11.5
             $t2.TextWrapping = 'Wrap'
             $t2.Margin = '0,2,0,0'
-            $t2.Foreground = '#7C8694'
+            $t2.Foreground = '#6D7493'
             $null = $sp.Children.Add($t2)
         }
         $sp.MaxWidth = 520

@@ -34,6 +34,12 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -File tests\KeyAudit.Tests.ps1
           if ($LASTEXITCODE) { exit 1 }
 
+      - name: Windows tweaks apply, revert and take ownership
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File tests\Tweaks.Tests.ps1
+          if ($LASTEXITCODE) { exit 1 }
+
       - name: Launcher compiles
         shell: powershell
         run: |
