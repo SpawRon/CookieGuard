@@ -22,11 +22,11 @@ $script:CgInspectorXaml = Read-CgText 'ui\Inspector.xaml'
 function Get-CgNodeBrush {
     param([string]$Severity)
     switch ($Severity) {
-        'CRIT' { return '#FF5E5E' }
-        'WARN' { return '#FFB340' }
-        'OK'   { return '#4ADE80' }
-        'NOTE' { return '#7CC4FF' }
-        default { return '#A3ACB9' }
+        'CRIT' { return '#FF4F7B' }
+        'WARN' { return '#FFB648' }
+        'OK'   { return '#36EBA6' }
+        'NOTE' { return '#6BB6FF' }
+        default { return '#A9AFC9' }
     }
 }
 

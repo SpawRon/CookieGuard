@@ -45,6 +45,7 @@ and passwords. It doesn't just answer "is this file known to be bad?". It answer
 | 🔒 **Quarantine & kill** | Byte-for-byte reversible quarantine, process termination and neutralization, with an optional auto-quarantine for files with 5+ detections. |
 | 🚫 **Own ad blocker** | Extension for Chrome, Edge and Brave. Choose EasyList, EasyPrivacy, AdGuard, Fanboy, or add your own list URL. It updates itself and never touches the network. |
 | 🧱 **Safe DNS** | One click switches to a filtering DNS (malware, phishing, ads) and back. |
+| 🪟 **Windows, without the extras** | ~100 switches in the spirit of Win 10 Tweaker, rebuilt for Windows 11: telemetry, ads in Start and Settings, Copilot, Recall, Bing in search, Edge nagging, OneDrive taking over your Desktop, built-in apps, Game DVR. Plus Explorer items: **Take ownership** of a folder and everything in it, **Check file** (signer + VirusTotal by hash), **Restart Explorer**. Every switch saves the old value first and puts it back exactly. It never turns off Defender, SmartScreen, UAC, the firewall or security updates. |
 | ♻️ **Self-healing** | Every protection part is checked once a minute and switched back on if anything turned it off, and that change itself becomes an alert. |
 
 ## CookieGuard vs a classic antivirus
