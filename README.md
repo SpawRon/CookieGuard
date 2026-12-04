@@ -43,7 +43,7 @@ and passwords. It doesn't just answer "is this file known to be bad?". It answer
 | 🧭 **System baseline** | Snapshots ~200 persistence points (autoruns, extensions, certificates, proxy, services, AV exclusions) and shows exactly what changed since your system was clean. |
 | 🧰 **Fix all, with undo** | One checklist for every fixable finding. Every change is reversible from `undo\`. |
 | 🔒 **Quarantine & kill** | Byte-for-byte reversible quarantine, process termination and neutralization, with an optional auto-quarantine for files with 5+ detections. |
-| 🚫 **Own ad blocker** | Extension for Chrome, Edge and Brave. Choose EasyList, EasyPrivacy, AdGuard, Fanboy, or add your own list URL. It updates itself and never touches the network. |
+| 🚫 **Own ad blocker** | Extension for Chrome, Edge and Brave. Choose EasyList, EasyPrivacy, AdGuard, Fanboy, or add your own list URL. Missed an ad? Right-click it → **Hide this element**. It updates itself and never touches the network. |
 | 🧱 **Safe DNS** | One click switches to a filtering DNS (malware, phishing, ads) and back. |
 | 🪟 **Windows, without the extras** | ~100 switches in the spirit of Win 10 Tweaker, rebuilt for Windows 11: telemetry, ads in Start and Settings, Copilot, Recall, Bing in search, Edge nagging, OneDrive taking over your Desktop, built-in apps, Game DVR. Plus Explorer items: **Take ownership** of a folder and everything in it, **Check file** (signer + VirusTotal by hash), **Restart Explorer**. Every switch saves the old value first and puts it back exactly. It never turns off Defender, SmartScreen, UAC, the firewall or security updates. |
 | ♻️ **Self-healing** | Every protection part is checked once a minute and switched back on if anything turned it off, and that change itself becomes an alert. |
@@ -145,7 +145,8 @@ touches them. Nothing is sent anywhere unless you press a button for it:
 * **Ask an AI**: prepares a text with the evidence and puts it on your clipboard. You decide where to paste it.
 
 The ad blocker has no `webRequest`, `cookies` or `history` permission, and its CSP forbids any
-network access. The browser itself applies the block rules.
+network access. The browser itself applies the block rules. `contextMenus` adds the right-click
+item; `scripting` only loads the extension's own picker into a tab that was open before an update.
 
 ## FAQ
 
@@ -178,8 +179,10 @@ itself whenever the app does.
 
 Open **Settings → Ad blocker → ⋯ → Choose filter lists** and add *AdGuard Base* or *AdGuard
 Russian*, plus *Fanboy's Annoyance* for pop-ups and cookie banners. You can also add any list in
-Adblock format by URL. In the extension's own settings you can block a domain or hide an element
-yourself.
+Adblock format by URL. For a single ad, right-click it and choose **Hide this element** (or press **Hide an element** in the extension's popup): pick how wide the rule is, see
+how many blocks it hides, and save. The popup lists what you hid on the site, and each rule can be
+taken back. Yandex gets extra care: the rules cover every Yandex domain, and smart rules find ads by
+their «Реклама» label, because Yandex reshuffles its class names with every release.
 </details>
 
 <details>

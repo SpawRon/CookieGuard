@@ -247,5 +247,96 @@
   },
   "popupNoThreats": {
     "message": "dangerous-site lists not loaded yet — CookieGuard downloads them"
+  },
+  "menuPick": {
+    "message": "Hide this element"
+  },
+  "pickTitle": {
+    "message": "Hide an element"
+  },
+  "pickBigger": {
+    "message": "Bigger"
+  },
+  "pickSmaller": {
+    "message": "Smaller"
+  },
+  "pickHide": {
+    "message": "Hide"
+  },
+  "pickHideN": {
+    "message": "Hide ($n$)",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "pickCancel": {
+    "message": "Cancel"
+  },
+  "pickHint": {
+    "message": "Point at a block and click. Esc to leave."
+  },
+  "pickWhere": {
+    "message": "Rule for $site$ — it stays on for this site.",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "pickMany": {
+    "message": "The rule catches $n$ blocks — check that nothing you need is highlighted.",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "pickSiteOff": {
+    "message": "The blocker is off on this site: the rule works once you turn it back on."
+  },
+  "pickLabel": {
+    "message": "Every block marked “$word$”",
+    "placeholders": {
+      "word": {
+        "content": "$1"
+      }
+    }
+  },
+  "pickLabelSub": {
+    "message": "holds even when the site reshuffles its layout"
+  },
+  "pickLike": {
+    "message": "All blocks like this"
+  },
+  "pickOne": {
+    "message": "Only this block"
+  },
+  "pickBlockSrc": {
+    "message": "And load nothing from $host$",
+    "placeholders": {
+      "host": {
+        "content": "$1"
+      }
+    }
+  },
+  "pickFailed": {
+    "message": "Not saved: the rule looks wrong."
+  },
+  "pickDone": {
+    "message": "Hidden. The rule is in the extension settings."
+  },
+  "pickUndo": {
+    "message": "Undo"
+  },
+  "popupPick": {
+    "message": "Hide an element"
+  },
+  "popupMine": {
+    "message": "Hidden by you on this site"
+  },
+  "popupMineDel": {
+    "message": "Show again"
   }
 }

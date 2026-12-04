@@ -247,5 +247,96 @@
   },
   "popupNoThreats": {
     "message": "списки опасных сайтов ещё не загружены — их скачивает CookieGuard"
+  },
+  "menuPick": {
+    "message": "Скрыть этот элемент"
+  },
+  "pickTitle": {
+    "message": "Скрыть элемент"
+  },
+  "pickBigger": {
+    "message": "Крупнее"
+  },
+  "pickSmaller": {
+    "message": "Мельче"
+  },
+  "pickHide": {
+    "message": "Скрыть"
+  },
+  "pickHideN": {
+    "message": "Скрыть ($n$)",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "pickCancel": {
+    "message": "Отмена"
+  },
+  "pickHint": {
+    "message": "Наведите на блок и щёлкните. Esc — выйти."
+  },
+  "pickWhere": {
+    "message": "Правило для $site$ — действует на этом сайте и дальше.",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "pickMany": {
+    "message": "Под правило попадает $n$ блоков — проверьте, что среди подсвеченных нет нужного.",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "pickSiteOff": {
+    "message": "На этом сайте блокировщик выключен: правило заработает, когда его включите."
+  },
+  "pickLabel": {
+    "message": "Все блоки с пометкой «$word$»",
+    "placeholders": {
+      "word": {
+        "content": "$1"
+      }
+    }
+  },
+  "pickLabelSub": {
+    "message": "держится, даже когда сайт перетасовывает вёрстку"
+  },
+  "pickLike": {
+    "message": "Все такие блоки"
+  },
+  "pickOne": {
+    "message": "Только этот блок"
+  },
+  "pickBlockSrc": {
+    "message": "И ничего не загружать с $host$",
+    "placeholders": {
+      "host": {
+        "content": "$1"
+      }
+    }
+  },
+  "pickFailed": {
+    "message": "Не сохранилось: правило выглядит неправильно."
+  },
+  "pickDone": {
+    "message": "Скрыто. Правило — в настройках расширения."
+  },
+  "pickUndo": {
+    "message": "Отменить"
+  },
+  "popupPick": {
+    "message": "Скрыть элемент"
+  },
+  "popupMine": {
+    "message": "Скрыто вами на этом сайте"
+  },
+  "popupMineDel": {
+    "message": "Вернуть"
   }
 }

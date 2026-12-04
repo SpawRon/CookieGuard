@@ -487,6 +487,20 @@ Check 'compiled: $method kept where the list asks for it' ($mr.Count -ge 1 -and 
 $dr = @($parsed | Where-Object { $_.condition.PSObject.Properties['excludedRequestDomains'] })
 Check 'compiled: $denyallow kept where the list asks for it' ($dr.Count -ge 1 -and @($dr[0].condition.excludedRequestDomains).Count -eq 2)
 
+'--- hiding rules for Yandex: "name.*" sites and smart rules (4.1)'
+$cosLines = @('mail.yandex.*##.DirectLine', 'ya.ru,yandex.*##.DirectFeature',
+              'mail.yandex.*##div[data-testid="x"] span:has-text(/^Реклама$/):upward(3)',
+              'yandex.ru#?#.content__right div[class]:-abp-has(> div > script)',
+              '##div:has-text(Реклама)', 'ya.ru##div:xpath(//div)', 'ya.ru##div{color:red}', 'example.com##.ad }body{x')
+$cc = ConvertFrom-CgFilterLists $cosLines
+$cj = $cc.CssJson | ConvertFrom-Json
+Check 'cosmetic: "mail.yandex.*" kept as a site' (@($cj.'mail.yandex.*') -contains '.DirectLine') $cc.CssJson
+Check 'cosmetic: "yandex.*" next to a plain domain' ((@($cj.'yandex.*') -contains '.DirectFeature') -and (@($cj.'ya.ru') -contains '.DirectFeature'))
+Check 'cosmetic: smart rule for a site kept' (@($cj.'mail.yandex.*') -match ':upward\(3\)').Count
+Check 'cosmetic: #?# read as ##' (@($cj.'yandex.ru') -match '-abp-has').Count
+Check 'cosmetic: smart rule without a site skipped' ($cc.GenericJson -notmatch 'has-text')
+Check 'cosmetic: xpath and braces never pass' ($cc.CssJson -notmatch 'xpath|color:red|\}body')
+
 '--- app cookie store vs copy in Temp (3.5.1)'
 Check 'app store: Electron app in Roaming' (Test-CgAppCookieStore 'C:\Users\x\AppData\Roaming\discord\Network\Cookies')
 Check 'not app store: standard Temp is not a program' (-not (Test-CgAppCookieStore 'C:\Users\x\AppData\Local\Temp\grab\Default\Network\Cookies'))

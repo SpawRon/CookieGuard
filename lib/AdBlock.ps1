@@ -29,7 +29,7 @@ $script:CgAdBlockCatalog = @(
     @{ Id = 'ruadlist';    Name = 'RuAdList';            Default = $true;  Url = 'https://easylist-downloads.adblockplus.org/ruadlist.txt'; Note = 'реклама на русскоязычных сайтах' }
     @{ Id = 'easyprivacy'; Name = 'EasyPrivacy';         Default = $true;  Url = 'https://easylist.to/easylist/easyprivacy.txt';            Note = 'счётчики, трекеры и сборщики статистики' }
     @{ Id = 'peterlowe';   Name = "Peter Lowe's list";   Default = $true;  Url = 'https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=0&mimetype=plaintext'; Note = 'короткий список рекламных и следящих серверов' }
-    @{ Id = 'adguard-ru';  Name = 'AdGuard Russian';     Default = $false; Url = 'https://filters.adtidy.org/extension/ublock/filters/1.txt'; Note = 'второй взгляд на рунет: ловит то, что пропускает RuAdList' }
+    @{ Id = 'adguard-ru';  Name = 'AdGuard Russian';     Default = $true; Url = 'https://filters.adtidy.org/extension/ublock/filters/1.txt'; Note = 'второй взгляд на рунет: ловит то, что пропускает RuAdList' }
     @{ Id = 'adguard';     Name = 'AdGuard Base';        Default = $false; Url = 'https://filters.adtidy.org/extension/ublock/filters/2_without_easylist.txt'; Note = 'мировая реклама сверх EasyList' }
     @{ Id = 'annoyance';   Name = "Fanboy's Annoyance";  Default = $false; Url = 'https://secure.fanboy.co.nz/fanboy-annoyance.txt';        Note = 'всплывающие окна, баннеры cookie, виджеты соцсетей' }
     @{ Id = 'antiadblock'; Name = 'Anti-Adblock Killer'; Default = $false; Url = 'https://easylist-downloads.adblockplus.org/antiadblockfilters.txt'; Note = 'сайты, которые требуют выключить блокировщик' }
@@ -168,9 +168,21 @@ $script:CgAbTypeMap = @{
     'xmlhttprequest' = 'xmlhttprequest'; 'xhr' = 'xmlhttprequest'; 'subdocument' = 'sub_frame'; 'frame' = 'sub_frame'
     'ping' = 'ping'; 'media' = 'media'; 'font' = 'font'; 'websocket' = 'websocket'; 'other' = 'other'
 }
-# селекторы, которые браузер сам не поймёт: расширенный синтаксис блокировщиков
-$script:CgAbBadCss = [regex]'(?i):-abp-|:has-text\(|:contains\(|:xpath\(|:matches-|:upward\(|:remove\(|:style\(|:min-text-length\(|:watch-attr\(|:nth-ancestor\(|:others\(|:if\(|:if-not\(|:matches-path\('
+# Расширенный синтаксис блокировщиков. Часть его исполняет proc.js
+# расширения («блок с пометкой „Реклама“», «на два уровня вверх» —
+# так списки ловят рекламу Яндекса, у которого имена классов меняются
+# с каждым выпуском), но только на указанных сайтах: на каждой
+# странице интернета такой поиск слишком дорог. Остальное не
+# переводим вовсе.
+$script:CgAbProcCss = [regex]'(?i):(-abp-has|-abp-contains|has-text|contains|upward|nth-ancestor|matches-path|remove|min-text-length|matches-css(-before|-after)?|matches-attr|style)\('
+$script:CgAbBadCss = [regex]'(?i):(xpath|-abp-properties|watch-attr|others|if|if-not|remove-attr|remove-class|matches-media|matches-prop|spath)\('
 $script:CgAbDomain = [regex]'^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$'
+# сайт для правила скрытия: обычный домен или «имя.*» — любой домен с
+# этим именем (mail.yandex.* — и yandex.ru, и yandex.by)
+$script:CgAbCosDomain = [regex]'^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\.([a-z0-9]([a-z0-9-]*[a-z0-9])?|\*)$'
+# Версия формата списков в расширении: старше — пересобрать сразу,
+# не дожидаясь трёх дней (2 — «умные» правила и домены «имя.*»)
+$script:CgAdBlockFormat = 2
 $script:CgAbPlainDomain = [regex]'^\|\|([a-z0-9.-]+)\^$'
 
 function ConvertTo-CgJsonString {
@@ -312,12 +324,19 @@ function ConvertFrom-CgFilterLists {
             $m = [regex]::Match($line, '^([^#]*)(##|#@#|#\?#|#\$#|#%#|#@\?#|#@\$#)(.+)$')
             if ($m.Success) {
                 $sep = $m.Groups[2].Value
+                # #?# — то же скрытие в записи AdGuard
+                if ($sep -eq '#?#') { $sep = '##' } elseif ($sep -eq '#@?#') { $sep = '#@#' }
                 if ($sep -ne '##' -and $sep -ne '#@#') { $skipped++; continue }
                 $all = @($m.Groups[1].Value -split ',' | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ })
-                $doms = @($all | Where-Object { -not $_.StartsWith('~') -and $script:CgAbDomain.IsMatch($_) })
-                $nots = @($all | Where-Object { $_.StartsWith('~') } | ForEach-Object { $_.Substring(1) } | Where-Object { $script:CgAbDomain.IsMatch($_) })
+                $doms = @($all | Where-Object { -not $_.StartsWith('~') -and $script:CgAbCosDomain.IsMatch($_) })
+                $nots = @($all | Where-Object { $_.StartsWith('~') } | ForEach-Object { $_.Substring(1) } | Where-Object { $script:CgAbCosDomain.IsMatch($_) })
                 $sel = $m.Groups[3].Value.Trim()
-                if (-not $sel -or $script:CgAbBadCss.IsMatch($sel) -or $sel.StartsWith('+js(') -or $sel.Contains('{')) { $skipped++; continue }
+                # фигурные скобки допустимы только внутри /регулярки/ (\d{2}): иначе
+                # через них в стиль страницы попало бы что угодно
+                $bare = [regex]::Replace($sel, '\(/(?:\\.|[^\\/\n])*/[imsu]*\)', '()')
+                if (-not $sel -or $script:CgAbBadCss.IsMatch($sel) -or $sel.StartsWith('+js(') -or $bare.Contains('{') -or $bare.Contains('}')) { $skipped++; continue }
+                # «умное» правило без сайта — на каждой странице не исполняем
+                if ($script:CgAbProcCss.IsMatch($sel) -and -not $doms.Count) { $skipped++; continue }
                 if ($sep -eq '#@#') {
                     if ($doms.Count) { foreach ($d in $doms) { if (-not $exc.ContainsKey($d)) { $exc[$d] = New-Object System.Collections.ArrayList }; $null = $exc[$d].Add($sel) } }
                     elseif (-not $all.Count) { $null = $genKill.Add($sel) }
@@ -484,7 +503,7 @@ function Update-CgAdBlockLists {
     Write-CgAdBlockText (Join-Path $dir 'data\lists-cosmetic.json') $c.CssJson
     Write-CgAdBlockText (Join-Path $dir 'data\lists-generic.json') $c.GenericJson
     $date = (Get-Date).ToString('dd.MM.yyyy')
-    $meta = '{"date":' + (ConvertTo-CgJsonString $date) + ',"network":' + ($c.RuleCount + $c.DomainCount) +
+    $meta = '{"date":' + (ConvertTo-CgJsonString $date) + ',"fmt":' + $script:CgAdBlockFormat + ',"network":' + ($c.RuleCount + $c.DomainCount) +
             ',"cosmetic":' + ($c.CssCount + $c.GenericCount) + ',"sources":' + (ConvertTo-CgJsonArray $got) + '}'
     Write-CgAdBlockText (Join-Path $dir 'data\lists-meta.json') $meta
     # опасные сайты — заодно, одной перезагрузкой расширения
