@@ -1,5 +1,29 @@
 # Changelog
 
+## 4.1.0 — 2026-12-04
+
+### Hide any ad yourself
+The ad blocker (extension 1.3.1) gets a right-click item, **Hide this element**, and the same
+button in its popup. It works on any site and inside frames:
+- the panel offers three rules: only this block, all blocks like it, or blocks with an ad label
+  («Реклама», «Соцреклама», "Sponsored" and others), each with the number of blocks it hides;
+- **Bigger** / **Smaller** walk up and down the page, the rule text can be edited by hand, and a
+  rule that would hide more than 40 blocks is flagged before saving;
+- an option also stops loading anything from the ad's own server;
+- **Undo** right after saving, and the popup lists everything you hid on the site, each with
+  **Show again**.
+Rules are kept with your own list and survive updates.
+
+### Yandex, and Yandex Mail in particular
+Lists write Yandex rules for every Yandex domain at once (`yandex.*`, `mail.yandex.*`), and so far
+the builder threw all of them away, along with every "smart" rule that finds an ad by its text.
+Both now work: a new engine in the extension runs the AdGuard and uBlock smart rules
+(`:has-text`, `:upward`, `:matches-css`, `:remove` and others) and re-checks the page as letters
+scroll in, so a reused row is shown again once it stops being an ad. *AdGuard Russian* is now on by
+default. Built-in rules for Yandex Mail hide the banner above the letters, the ad column on the
+right and the Алиса Про offer; they rely on Yandex's own test ids and links, not on class names
+that change with every release.
+
 ## 4.0.0 — 2026-12-02
 
 ### New look

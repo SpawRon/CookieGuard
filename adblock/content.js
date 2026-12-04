@@ -43,10 +43,34 @@
           if (!st.isConnected) (document.head || document.documentElement).appendChild(st);
         }).observe(document.documentElement, { childList: true, subtree: false });
       }
+      // «умные» правила: блок с пометкой «Реклама» и подобное (proc.js)
+      if (r.proc && r.proc.length && self.cgabProc) self.cgabProc.add(r.proc);
       if (r.gen) startGeneric();
       if (r.yt && window === window.top) startYouTube();
     });
   } catch (e) { }
+
+  // ---- Свои правила, только что выбранные мышью (picker.js) ----
+  // Сохраняет их фоновая часть; здесь они сразу же применяются к
+  // открытой странице, без перезагрузки, и снимаются по «Отменить».
+  const mine = new Set();
+  let mineStyle = null;
+  const paintMine = () => {
+    if (!mineStyle) { mineStyle = document.createElement('style'); mineStyle.setAttribute('data-cgab-mine', ''); }
+    mineStyle.textContent = [...mine].map(x => x + '{display:none!important}').join('\n');
+    if (!mineStyle.isConnected) (document.head || document.documentElement).appendChild(mineStyle);
+  };
+  self.cgabPage = {
+    isOff: () => !!(reply && reply.off),
+    add(sel) {
+      if (self.cgabProc && self.cgabProc.isProc(sel)) self.cgabProc.add([sel]);
+      else { mine.add(sel); paintMine(); }
+    },
+    remove(sel) {
+      if (self.cgabProc && self.cgabProc.isProc(sel)) self.cgabProc.remove(sel);
+      else if (mine.delete(sel)) paintMine();
+    }
+  };
 
   // ---- Общие правила скрытия ----
   // Списки знают десятки тысяч рекламных классов и id («.ad-banner»,

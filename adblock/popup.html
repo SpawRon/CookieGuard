@@ -12,6 +12,11 @@
     .actions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
     #reloadHint { display: none; margin-top: 10px; color: var(--warn); }
     footer { border-top: 1px solid var(--line); padding: 10px 16px; }
+    #mine { margin-top: 14px; }
+    #mineList { list-style: none; margin: 6px 0 0; padding: 0; max-height: 150px; overflow-y: auto; }
+    #mineList li { display: flex; gap: 8px; align-items: center; padding: 4px 0; border-top: 1px solid var(--line); }
+    #mineList code { flex: 1; font: 11px Consolas, "Cascadia Mono", monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #mineList button { padding: 2px 8px; font-size: 11px; }
   </style>
 </head>
 <body>
@@ -26,7 +31,12 @@
     <div id="threats" class="muted" style="margin-top:6px"></div>
     <div class="actions">
       <button id="toggle" class="primary"></button>
+      <button id="pick" data-i18n="popupPick"></button>
       <button id="opts" class="ghost" data-i18n="popupSettings"></button>
+    </div>
+    <div id="mine" hidden>
+      <div class="muted" data-i18n="popupMine"></div>
+      <ul id="mineList"></ul>
     </div>
     <div id="reloadHint">
       <span data-i18n="popupReloadHint"></span>

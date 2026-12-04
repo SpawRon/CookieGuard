@@ -56,15 +56,61 @@ async function getGeneric() {
   return generic;
 }
 
+// Ключи правил для адреса: сам адрес, его родители и «имя.*». Списки
+// пишут «любой домен Яндекса» как mail.yandex.* и yandex.*: так одно
+// правило ловит и yandex.ru, и yandex.by, и yandex.com.tr.
+const SLD = /^(com|co|net|org|gov|edu|ac|or|ne)\.[a-z]{2}$/;
+function domKeys(host) {
+  const parts = String(host || '').toLowerCase().split('.');
+  const keys = [];
+  for (let i = 0; i < parts.length - 1; i++) {
+    const rest = parts.slice(i);
+    keys.push(rest.join('.'));
+    if (rest.length >= 2) keys.push(rest.slice(0, -1).join('.') + '.*');
+    if (rest.length >= 3 && SLD.test(rest.slice(-2).join('.'))) keys.push(rest.slice(0, -2).join('.') + '.*');
+  }
+  return keys;
+}
+function keyMatches(host, key) {
+  return key.endsWith('.*') ? domKeys(host).includes(key) : hostMatches(host, key);
+}
+
 // Селекторы, которые список отменил на этом сайте (#@#)
 function exceptionsFor(host, exc) {
   const out = new Set();
-  const parts = host.split('.');
-  for (let i = 0; i < parts.length - 1; i++) {
-    const list = exc[parts.slice(i).join('.')];
+  for (const k of domKeys(host)) {
+    const list = exc[k];
     if (list) for (const x of list) out.add(x);
   }
   return out;
+}
+
+// «Умные» правила исполняет proc.js на странице; обычные — сам браузер
+const PROC = /:(-abp-has|-abp-contains|has-text|contains|upward|nth-ancestor|matches-path|remove|min-text-length|matches-css(?:-before|-after)?|matches-attr|style)\(/;
+
+// :style(...) из списков — только безобидные свойства, без адресов
+function safeDecl(s) {
+  const out = [];
+  for (const part of String(s).split(';')) {
+    const at = part.indexOf(':');
+    if (at < 0) continue;
+    const p = part.slice(0, at).trim().toLowerCase(), v = part.slice(at + 1).replace(/!important/i, '').trim();
+    if (!/^-?[a-z-]+$/.test(p) || !v || /url\s*\(|expression|javascript:|[{}<\\]/i.test(v)) continue;
+    out.push(p + ':' + v + '!important');
+  }
+  return out.join(';');
+}
+
+// Своё правило из окошка «Скрыть этот элемент»: без фигурных скобок
+// (иначе в стиль страницы можно протащить что угодно) и не длиннее
+// разумного
+function okSelector(sel) {
+  sel = String(sel || '').trim();
+  return sel && sel.length <= 1500 && !unsafeCss(sel) ? sel : '';
+}
+// внутри /регулярного выражения/ скобки безвредны (\d{2}): их не считаем
+function unsafeCss(sel) {
+  return /[{}\n\r]|\/\*|##/.test(String(sel).replace(/\(\/(?:\\.|[^\\/\n])*\/[imsu]*\)/g, '()'));
 }
 
 function cleanDomain(s) {
@@ -127,12 +173,9 @@ async function pageInfo(host, topHost) {
 
   const c = await getCosmetic();
   const sels = [];
-  // ищем по всем суффиксам: m.vk.com → m.vk.com, vk.com, com
-  const parts = host.split('.');
-  for (let i = 0; i < parts.length - 1; i++) {
-    const dom = parts.slice(i).join('.');
-    if (c[dom]) sels.push(...c[dom]);
-  }
+  // ищем по всем суффиксам и «имя.*»: mail.yandex.ru → mail.yandex.ru,
+  // mail.yandex.*, yandex.ru, yandex.*
+  for (const k of domKeys(host)) if (c[k]) sels.push(...c[k]);
   const g = await getGeneric();
   const exc = exceptionsFor(host, g.exc);
   for (const line of s.customCss) {
@@ -143,13 +186,103 @@ async function pageInfo(host, topHost) {
     const doms = t.slice(0, at).split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
     const sel = t.slice(at + 2).trim();
     if (!sel) continue;
-    if (!doms.length || doms.some(d => hostMatches(host, d))) sels.push(sel);
+    if (!doms.length || doms.some(d => keyMatches(host, d))) sels.push(sel);
   }
   // По одному правилу на селектор: ошибка в одном не выключает остальные
-  const css = [...new Set(sels)].filter(x => !exc.has(x)).map(x => x + '{display:none!important}').join('\n');
+  const css = [], proc = [];
+  for (const x of new Set(sels)) {
+    if (exc.has(x)) continue;
+    if (!PROC.test(x)) { if (!/[{}]/.test(x)) css.push(x + '{display:none!important}'); continue; }
+    if (unsafeCss(x)) continue;
+    // «обычный CSS + :style() / :remove()» браузер сделает сам, без кода
+    const m = /^(.*):(style|remove)\((.*)\)$/.exec(x);
+    if (m && m[1] && !PROC.test(m[1])) {
+      if (m[2] === 'remove') css.push(m[1] + '{display:none!important}');
+      else { const d = safeDecl(m[3]); if (d) css.push(m[1] + '{' + d + '}'); }
+      continue;
+    }
+    proc.push(x);
+  }
   const gen = ![...g.off].some(d => hostMatches(host, d) || hostMatches(topHost, d));
-  return { off: false, css, gen, yt: s.ytEnabled && (hostMatches(host, 'youtube.com')) };
+  return { off: false, css: css.join('\n'), proc, gen, yt: s.ytEnabled && (hostMatches(host, 'youtube.com')) };
 }
+
+// ---- Свои правила из окошка «Скрыть этот элемент» ----
+// Строка «сайт##селектор» в тех же «Своих правилах скрытия», что и в
+// настройках: там их видно, там их можно поправить или стереть.
+const siteOf = (url) => { try { return new URL(url).hostname.replace(/^www\./, '').toLowerCase(); } catch (e) { return ''; } };
+
+let ruleChain = Promise.resolve();
+function editRules(fn) {
+  ruleChain = ruleChain.then(fn, fn);
+  return ruleChain;
+}
+
+async function addRule(site, sel, block) {
+  sel = okSelector(sel);
+  if (!site || !sel) return { ok: false };
+  return editRules(async () => {
+    const s = await getSettings();
+    const line = site + '##' + sel;
+    const css = s.customCss.includes(line) ? s.customCss : [...s.customCss, line];
+    const set = { customCss: css };
+    const dom = cleanDomain(block);
+    if (dom && !s.customDomains.map(cleanDomain).includes(dom)) set.customDomains = [...s.customDomains, dom];
+    await chrome.storage.local.set(set);
+    return { ok: true, line, block: set.customDomains ? dom : '' };
+  });
+}
+
+async function delRule(line, block) {
+  return editRules(async () => {
+    const s = await getSettings();
+    const set = { customCss: s.customCss.filter(x => x !== line) };
+    const dom = cleanDomain(block);
+    if (dom) set.customDomains = s.customDomains.filter(x => cleanDomain(x) !== dom);
+    await chrome.storage.local.set(set);
+    return { ok: true };
+  });
+}
+
+// Свои правила, которые действуют на этом сайте
+async function rulesFor(site) {
+  const s = await getSettings();
+  return s.customCss.filter(line => {
+    const t = String(line || '').trim();
+    const at = t.indexOf('##');
+    if (!t || t.startsWith('!') || at <= 0) return false;
+    return t.slice(0, at).split(',').map(x => x.trim().toLowerCase()).some(d => d && keyMatches(site, d));
+  });
+}
+
+// ---- Пункт «Скрыть этот элемент» в меню правой кнопки ----
+function makeMenu() {
+  chrome.contextMenus.removeAll(() => {
+    void chrome.runtime.lastError;
+    chrome.contextMenus.create({ id: 'cgab-pick', title: chrome.i18n.getMessage('menuPick'), contexts: ['all'],
+      documentUrlPatterns: ['http://*/*', 'https://*/*'] }, () => void chrome.runtime.lastError);
+  });
+}
+
+// Вкладка, открытая до обновления расширения, ещё не знает новых
+// скриптов: подкладываем их по щелчку (право на эту вкладку даёт сам
+// щелчок по меню — activeTab).
+async function sendPick(tabId, frameId, msg) {
+  try { return await chrome.tabs.sendMessage(tabId, msg, { frameId }); } catch (e) { }
+  try {
+    await chrome.scripting.executeScript({ target: { tabId, frameIds: [frameId] }, files: ['proc.js', 'content.js', 'picker.js'] });
+    return await chrome.tabs.sendMessage(tabId, msg, { frameId });
+  } catch (e) { return null; }
+}
+
+chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+  if (info.menuItemId !== 'cgab-pick' || !tab || tab.id < 0) return;
+  const frameId = info.frameId || 0;
+  // Щелчок внутри рамки (реклама почти всегда в рамке): прятать надо
+  // саму рамку на странице, а не её содержимое
+  if (frameId !== 0) await sendPick(tab.id, 0, { t: 'pick-frame', frameUrl: info.frameUrl || '' });
+  else await sendPick(tab.id, 0, { t: 'pick' });
+});
 
 // Общие правила под классы и id, которые страница нашла у себя
 async function genericFor(host, cls, ids) {
@@ -271,6 +404,24 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     return true;
   }
   if (msg.t === 'reload-cosmetic') { cosmetic = null; generic = null; reply(true); return false; }
+  // Свои правила: со страницы — только для сайта этой же страницы,
+  // из окошка расширения — для сайта открытой вкладки
+  const pageSite = sender && sender.tab && !own ? siteOf(sender.url || (sender.tab && sender.tab.url) || '') : '';
+  if (msg.t === 'add-rule' && pageSite) {
+    addRule(pageSite, msg.sel, msg.block).then(reply, () => reply({ ok: false }));
+    return true;
+  }
+  if (msg.t === 'del-rule' && (own || pageSite)) {
+    const line = String(msg.line || '');
+    const at = line.indexOf('##');
+    if (at <= 0 || (!own && !line.slice(0, at).split(',').some(d => keyMatches(pageSite, d.trim())))) { reply({ ok: false }); return false; }
+    delRule(line, msg.block).then(reply, () => reply({ ok: false }));
+    return true;
+  }
+  if (msg.t === 'my-rules' && own) {
+    rulesFor(siteOf(String(msg.url || ''))).then(reply, () => reply([]));
+    return true;
+  }
   return false;
 });
 
@@ -304,6 +455,7 @@ async function checkForUpdate() {
 async function init() {
   try { await chrome.declarativeNetRequest.setExtensionActionOptions({ displayActionCountAsBadgeText: true }); } catch (e) { }
   try { await chrome.action.setBadgeBackgroundColor({ color: '#3B9EFF' }); } catch (e) { }
+  makeMenu();
   await applyDynamicRules();
   await rememberStamp();
   try { await chrome.alarms.create('cg-update', { periodInMinutes: 1 }); } catch (e) { }

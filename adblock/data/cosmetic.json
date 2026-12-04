@@ -36,6 +36,11 @@
     "[data-fast-name=\"direct\"]",
     "li.serp-item:has(.label_theme_direct)"
   ],
+  "mail.yandex.*": [
+    "[data-testid=\"content-header_container\"] > div[class*=\"-portal\"]:has(> div[id])",
+    "#js-mail-layout [class*=\"PageLayout-m__body\"] > div:not([id]):not([class*=\"PageLayout-m__\"]):has(a[href*=\"premium-plans\"])",
+    "#js-neuroexpert-button [class*=\"NeuroexpertButton-m__promo\"]"
+  ],
   "dzen.ru": [
     "[data-testid=\"ad-banner\"]",
     "[class*=\"ad-banner\"]",

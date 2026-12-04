@@ -1,0 +1,66 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>proc.js</title></head>
+<body>
+<!-- Проверка «умных» правил расширения (adblock/proc.js).
+     Запускает tests\Proc.Tests.ps1 — безголовым Chrome или Edge. -->
+<div id="app">
+  <div class="list">
+    <div class="row" id="r1"><div class="meta"><span class="lbl">Реклама</span></div><b>Купите слона</b></div>
+    <div class="row" id="r2"><div class="meta"><span class="sub">Реклама на ТВ: итоги года</span></div><b>Письмо от коллеги</b></div>
+    <div class="row" id="r3"><div class="meta"><span class="lbl">Реклама · 18+</span></div><b>Кредит за минуту</b></div>
+    <div class="row" id="r4"><div class="meta"><span class="x">Привет</span></div><b>Обычное письмо</b></div>
+    <div class="row" id="r5"><div class="meta"><span class="lbl">Рекламация</span></div><b>Претензия</b></div>
+  </div>
+  <div class="side" id="s1" style="color: rgb(1, 2, 3)"><i aria-label="Реклама">i</i></div>
+</div>
+<pre id="out"></pre>
+<script src="../adblock/proc.js"></script>
+<script>
+  const P = self.cgabProc;
+  const out = [];
+  let bad = 0;
+  const ids = (a) => (a || []).map(e => e.id).filter(Boolean).join(',');
+  const check = (name, ok, got) => { out.push((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  got: ' + got)); if (!ok) bad++; };
+  const LBL = 'span:has-text(/^\\s*Реклама\\s*(?:[·•|,.:-].{0,30})?$/i)';
+
+  check('xpath is not ours', P.parse('div:xpath(//div)') === null, 'parsed');
+  check('native :has stays plain CSS', JSON.stringify(P.parse('div:has(> span)')) === '[{"css":"div:has(> span)","lead":false}]', JSON.stringify(P.parse('div:has(> span)')));
+  check('label rule: only rows with the label itself', ids(P.select(LBL + ':upward(2)')) === 'r1,r3', ids(P.select(LBL + ':upward(2)')));
+  check(':-abp-has with a smart argument', ids(P.select('.row:-abp-has(' + LBL + ')')) === 'r1,r3', ids(P.select('.row:-abp-has(' + LBL + ')')));
+  check(':upward(selector)', ids(P.select('span.lbl:upward(.row)')) === 'r1,r3,r5', ids(P.select('span.lbl:upward(.row)')));
+  check('sibling after a smart step', ids(P.select('#r1 span.lbl:upward(.row) + div')) === 'r2', ids(P.select('#r1 span.lbl:upward(.row) + div')));
+  check('child after a smart step', ids(P.select('.row:has-text(Купите) > .meta').map(e => e.parentElement)) === 'r1', '');
+  check(':matches-path that does not match', P.select(':matches-path(/nowhere) .row').length === 0, ids(P.select(':matches-path(/nowhere) .row')));
+  check(':matches-path that matches', P.select(':matches-path(/Proc) .row').length === 5, P.select(':matches-path(/Proc) .row').length);
+  check(':matches-css', ids(P.select('div:matches-css(color: rgb(1, 2, 3))')) === 's1', ids(P.select('div:matches-css(color: rgb(1, 2, 3))')));
+  check(':min-text-length', ids(P.select('.row:min-text-length(30)')) === 'r2', ids(P.select('.row:min-text-length(30)')));
+  // регистр в CSS свёртывается только у латиницы: пометку берём как написана
+  check('attribute label', ids(P.select('i[aria-label^="Реклама" i]:upward(1)')) === 's1', ids(P.select('i[aria-label^="Реклама" i]:upward(1)')));
+  check('never climbs to body', P.select('#app:upward(5)').length === 0, P.select('#app:upward(5)').length);
+
+  // Прятать и снова показывать: строку почты переиспользовали под письмо
+  P.add([LBL + ':upward(2)']);
+  setTimeout(() => {
+    check('hidden: both ad rows', document.querySelectorAll('[data-cgab-h]').length === 2 && document.getElementById('r1').offsetHeight === 0, document.querySelectorAll('[data-cgab-h]').length);
+    const r1 = document.getElementById('r1');
+    r1.querySelector('.lbl').textContent = 'Мама';
+    setTimeout(() => {
+      check('shown again when the node became a letter', !r1.hasAttribute('data-cgab-h') && r1.offsetHeight > 0, r1.outerHTML);
+      const nr = document.createElement('div');
+      nr.className = 'row'; nr.id = 'r6';
+      nr.innerHTML = '<div class="meta"><span class="lbl">Реклама</span></div><b>Новая реклама</b>';
+      document.querySelector('.list').appendChild(nr);
+      setTimeout(() => {
+        check('new ad row hidden as it appears', nr.hasAttribute('data-cgab-h'), nr.outerHTML);
+        P.remove(LBL + ':upward(2)');
+        check('rule removed: everything visible', !document.querySelector('[data-cgab-h]'), document.querySelectorAll('[data-cgab-h]').length);
+        out.push('failures: ' + bad);
+        document.getElementById('out').textContent = out.join('\n');
+        document.title = 'done';
+      }, 400);
+    }, 400);
+  }, 400);
+</script>
+</body>
+</html>

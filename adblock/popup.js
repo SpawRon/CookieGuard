@@ -45,6 +45,45 @@ async function main() {
   $('reload').addEventListener('click', () => { if (tab) chrome.tabs.reload(tab.id); window.close(); });
   $('opts').addEventListener('click', () => chrome.runtime.openOptionsPage());
 
+  // «Скрыть элемент»: выбор блока мышью прямо на странице (picker.js)
+  $('pick').disabled = !site;
+  $('pick').addEventListener('click', async () => {
+    if (!tab || !site) return;
+    const msg = { t: 'pick', hover: true };
+    try { await chrome.tabs.sendMessage(tab.id, msg, { frameId: 0 }); }
+    catch (e) {
+      // вкладка открыта до обновления расширения — подкладываем скрипты
+      try {
+        await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['proc.js', 'content.js', 'picker.js'] });
+        await chrome.tabs.sendMessage(tab.id, msg, { frameId: 0 });
+      } catch (e2) { }
+    }
+    window.close();
+  });
+
+  // Что вы сами скрыли на этом сайте — с кнопкой «Вернуть»
+  try {
+    const mine = site ? await chrome.runtime.sendMessage({ t: 'my-rules', url: tab.url }) : [];
+    if (mine && mine.length) {
+      $('mine').hidden = false;
+      for (const line of mine) {
+        const li = document.createElement('li');
+        const c = document.createElement('code');
+        c.textContent = line.slice(line.indexOf('##') + 2);
+        c.title = line;
+        const b = document.createElement('button');
+        b.textContent = t('popupMineDel');
+        b.addEventListener('click', async () => {
+          await chrome.runtime.sendMessage({ t: 'del-rule', line });
+          li.remove();
+          $('reloadHint').style.display = 'block';
+        });
+        li.append(c, b);
+        $('mineList').appendChild(li);
+      }
+    }
+  } catch (e) { }
+
   try {
     const meta = await (await fetch('data/lists-meta.json')).json();
     $('lists').textContent = meta.date

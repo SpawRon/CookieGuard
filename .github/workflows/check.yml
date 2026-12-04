@@ -40,6 +40,12 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -File tests\Tweaks.Tests.ps1
           if ($LASTEXITCODE) { exit 1 }
 
+      - name: Ad blocker smart rules in a real browser
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File tests\Proc.Tests.ps1
+          if ($LASTEXITCODE) { exit 1 }
+
       - name: Launcher compiles
         shell: powershell
         run: |

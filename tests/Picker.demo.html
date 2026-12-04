@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Picker demo</title>
+<!-- Ручная проверка окошка «Скрыть этот элемент» (adblock/picker.js) без
+     браузерного расширения: chrome.* подменены заглушками. Открывать через
+     локальный сервер из корня репозитория, например
+     python -m http.server 8765  →  http://localhost:8765/tests/Picker.demo.html
+     Классы здесь нарочно «перемешаны», как у Яндекс Почты. -->
+<style>
+  body { margin: 0; font: 14px "Segoe UI", sans-serif; background: #f2f3f5; color: #1d1f24; }
+  .Kd3x2 { display: flex; }
+  .a9Fq1 { width: 220px; padding: 16px; }
+  .zz81Q { flex: 1; padding: 16px; height: 100vh; overflow-y: auto; box-sizing: border-box; }
+  .mL0k2 { background: #fff; border-bottom: 1px solid #e3e5ea; padding: 10px 14px; display: flex; gap: 16px; }
+  .mL0k2 b { width: 160px; }
+  .qT7w { color: #8a8f99; font-size: 12px; border: 1px solid #c9ccd3; border-radius: 4px; padding: 0 4px; }
+  .bnr { width: 200px; height: 300px; background: #ffd84d; display: grid; place-items: center; font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="Kd3x2">
+  <div class="a9Fq1">
+    <div>Входящие</div><div>Отправленные</div><div>Спам</div>
+    <div class="bnr" data-testid="sidebar-promo"><span>Яндекс Плюс — 3 месяца<br><span class="qT7w">Реклама</span></span></div>
+  </div>
+  <div class="zz81Q" data-testid="message-list">
+    <div class="mL0k2" id="r1"><b>Яндекс Маркет</b><span><span class="qT7w">Реклама</span> Холодильники со скидкой 40%</span></div>
+    <div class="mL0k2" id="r2"><b>Мама</b><span>Купи хлеба по дороге</span></div>
+    <div class="mL0k2" id="r3"><b>Коллега</b><span>Реклама на ТВ: итоги года</span></div>
+    <div class="mL0k2" id="r4"><b>Банк</b><span><span class="qT7w">Реклама · 18+</span> Кредит за минуту</span></div>
+    <div class="mL0k2" id="r5"><b>Госуслуги</b><span>Ваше заявление принято</span></div>
+    <div class="mL0k2" id="r6"><b>Ozon</b><span><span class="qT7w">Реклама</span> Распродажа зимы</span></div>
+    <div class="mL0k2" id="r7"><b>Друг</b><span>Как дела?</span></div>
+  </div>
+</div>
+<script>
+  // заглушки chrome.* — только для этой страницы
+  const msgs = (() => { const x = new XMLHttpRequest(); x.open('GET', '../adblock/_locales/ru/messages.json', false); x.send(); return JSON.parse(x.responseText); })();
+  self.cgabSaved = [];
+  self.chrome = {
+    i18n: { getMessage: (k, subs) => { const m = msgs[k]; if (!m) return ''; let s = m.message; for (const [name, p] of Object.entries(m.placeholders || {})) s = s.replace('$' + name + '$', (subs || [])[Number(p.content.slice(1)) - 1] ?? ''); return s; } },
+    runtime: {
+      sendMessage: async (m) => { self.cgabSaved.push(m); return m.t === 'add-rule' ? { ok: true, line: location.hostname + '##' + m.sel } : { ok: true }; },
+      onMessage: { addListener: () => {} }
+    }
+  };
+</script>
+<script>document.write('<script src="../adblock/proc.js?' + Date.now() + '"><\/script>');</script>
+<script>
+  // то, что content.js делает со свежим правилом
+  self.cgabPage = { isOff: () => false, add: (s) => self.cgabProc.isProc(s) ? self.cgabProc.add([s]) : document.head.insertAdjacentHTML('beforeend', '<style>' + s + '{display:none!important}</style>'), remove: () => {} };
+</script>
+<script>document.write('<script src="../adblock/picker.js?' + Date.now() + '"><\/script>');</script>
+</body>
+</html>
