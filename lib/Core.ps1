@@ -14,7 +14,7 @@ $script:HashCache = @{}
 # Версия программы. Та же строка стоит в scripts\Install.ps1 ($Version):
 # её видно в «Приложениях и возможностях», а эту — в окне и в отчёте
 # сторожа, по ней окно понимает, с каким сторожем говорит.
-$script:CgAppVersion = '4.1.1'
+$script:CgAppVersion = '4.1.2'
 
 # ---------- базовое ----------
 
@@ -764,6 +764,89 @@ function Test-CgOwnScriptCommand {
 
 # ---------- оценка риска ----------
 
+# Команда PowerShell после -EncodedCommand: Base64 от текста в UTF-16LE.
+# Программы на Node, VS Code и Claude кодируют так любую команду, лишь
+# бы не воевать с кавычками, поэтому сам ключ ничего не говорит — говорит
+# то, что внутри. Ключ можно сократить (-e, -ec, -enc, -encodedc…) и
+# писать через / или длинное тире. $null — ключа нет или внутри не текст.
+function Get-CgEncodedCommand {
+    param([string]$CommandLine)
+    $tok = @("$CommandLine" -split '\s+' | Where-Object { $_ })
+    for ($i = 0; $i -lt $tok.Count; $i++) {
+        if ($tok[$i] -notmatch '^["'']?[-/–—]([A-Za-z]+)(?::(\S+))?$') { continue }
+        $sw = $matches[1].ToLowerInvariant()
+        $arg = $matches[2]
+        if ($sw -ne 'ec' -and -not 'encodedcommand'.StartsWith($sw)) { continue }
+        if (-not $arg -and $i + 1 -lt $tok.Count) { $arg = $tok[$i + 1] }
+        $arg = "$arg".Trim('"', "'")
+        if ($arg -notmatch '^[A-Za-z0-9+/]{8,}={0,2}$') { return $null }
+        try { $t = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($arg)) } catch { return $null }
+        if ($t -match '[\x00-\x08\x0E-\x1F]') { return $null }
+        return $t
+    }
+    return $null
+}
+
+# Сценарий только читает и печатает: список его команд, иначе $null.
+# Судим по разбору PowerShell, а не по словам: разрешены команды
+# чтения, конвейер и преобразование в текст, вызовы методов строк и
+# чисел. Всё, что меняет систему, ходит в сеть, читает содержимое
+# файлов, пишет в файл (>) или исполняет строку как код (&, iex,
+# [scriptblock]::Create, % Kill), делает сценарий «не только чтением».
+$script:CgReadCmds = @(
+    'get-ciminstance', 'get-wmiobject', 'get-process', 'get-service', 'get-date', 'get-command',
+    'get-culture', 'get-location', 'get-psdrive', 'get-volume', 'get-childitem', 'get-item',
+    'get-computerinfo', 'get-host', 'test-path', 'join-path', 'split-path', 'resolve-path',
+    'select-object', 'where-object', 'foreach-object', 'sort-object', 'group-object', 'measure-object',
+    'convertto-json', 'convertto-csv', 'convertfrom-json', 'format-table', 'format-list', 'out-string',
+    'write-output', 'write-host',
+    'select', 'where', 'foreach', 'sort', 'group', 'measure', '%', '?', 'gci', 'ls', 'dir', 'gps', 'ps',
+    'gcim', 'gwmi', 'ft', 'fl', 'echo')
+$script:CgReadMethods = @(
+    'tostring', 'tolower', 'tolowerinvariant', 'toupper', 'toupperinvariant', 'trim', 'trimstart', 'trimend',
+    'replace', 'split', 'startswith', 'endswith', 'contains', 'indexof', 'lastindexof', 'substring',
+    'padleft', 'padright', 'equals', 'compareto', 'join', 'format', 'round', 'floor', 'ceiling', 'min', 'max', 'abs')
+function Get-CgReadOnlyCommands {
+    param([string]$Script)
+    $tokens = $null; $errs = $null
+    try { $ast = [System.Management.Automation.Language.Parser]::ParseInput($Script, [ref]$tokens, [ref]$errs) } catch { return $null }
+    if ($errs.Count) { return $null }
+    $names = New-Object System.Collections.Generic.List[string]
+    foreach ($c in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true)) {
+        $n = $c.GetCommandName()
+        if (-not $n -or $c.InvocationOperator -eq 'Dot') { return $null }
+        $n = $n.ToLowerInvariant()
+        if ($script:CgReadCmds -notcontains $n) { return $null }
+        if ($c.Redirections.Count) { return $null }
+        # % Kill, ForEach-Object -MemberName Delete: вызов метода по имени
+        if ($n -in @('foreach-object', 'foreach', '%')) {
+            foreach ($e in @($c.CommandElements | Select-Object -Skip 1)) {
+                if ($e -isnot [System.Management.Automation.Language.ScriptBlockExpressionAst] -and
+                    $e -isnot [System.Management.Automation.Language.CommandParameterAst]) { return $null }
+                if ($e -is [System.Management.Automation.Language.CommandParameterAst] -and $e.ParameterName -match '^m') { return $null }
+            }
+        }
+        $label = $c.CommandElements[0].Extent.Text
+        if (-not $names.Contains($label)) { $names.Add($label) }
+    }
+    foreach ($m in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.InvokeMemberExpressionAst] }, $true)) {
+        $mn = "$($m.Member.Value)".ToLowerInvariant()
+        if (-not $mn -or $script:CgReadMethods -notcontains $mn) { return $null }
+        if ($m.Static -and "$($m.Expression.TypeName.FullName)" -notmatch '^(?i)(system\.)?(string|math|datetime|timespan|io\.path)$') { return $null }
+    }
+    foreach ($r in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FileRedirectionAst] }, $true)) { return $null }
+    foreach ($a in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] }, $true)) {
+        $left = $a.Left
+        while ($left -is [System.Management.Automation.Language.ConvertExpressionAst]) { $left = $left.Child }
+        if ($left -is [System.Management.Automation.Language.VariableExpressionAst]) { continue }
+        if ($left -is [System.Management.Automation.Language.MemberExpressionAst] -and $left.Static -and
+            "$($left.Expression.TypeName.FullName)" -match '^(?i)(system\.)?console$') { continue }
+        return $null
+    }
+    if (-not $names.Count) { return $null }
+    return , $names.ToArray()
+}
+
 function Measure-CgProcessRisk {
     param([PSCustomObject]$Proc)
 
@@ -808,7 +891,15 @@ function Measure-CgProcessRisk {
             # Без прав администратора Windows не отдаёт путь процессов
             # SYSTEM и других пользователей — это не «скрывает», а «не
             # видно отсюда». Так звенел сам наблюдатель CookieGuard.
-            if (Test-CgAdmin) {
+            # Процесс, который уже завершился, тоже ничего не скрывает:
+            # PowerShell на полсекунды из Node-сервера кончался раньше,
+            # чем сторож добирался до пути, и набирал за это 25 очков.
+            $alive = $true
+            try { $null = [Diagnostics.Process]::GetProcessById([int]$Proc.Id) } catch { $alive = $false }
+            if (-not $alive) {
+                $null = $why.Add('процесс завершился раньше, чем его осмотрели: путь неизвестен')
+                $score += 8
+            } elseif (Test-CgAdmin) {
                 $null = $why.Add('нет пути к исполняемому файлу (процесс скрывает образ)')
                 $score += 25
             } else {
@@ -886,16 +977,50 @@ function Measure-CgProcessRisk {
 
     # 5) интерпретаторы и системные утилиты с подозрительными аргументами
     if ($script:LolBins -contains $name) {
-        if ($cmdl -match '(^|\s)-(e|en|enc|encod|encode|encoded|encodedcommand)(\s|:)') {
+        # Команду в Base64 расшифровываем и судим по содержимому: только
+        # чтение — заметка; иначе прежняя тревога, а проверки ниже видят
+        # и расшифровку — скачивание или IEX внутри Base64 больше не прячутся.
+        $enc = Get-CgEncodedCommand $cmd
+        $ro = $null
+        if ($null -ne $enc) { $ro = Get-CgReadOnlyCommands $enc }
+        if ($ro) {
+            $null = $why.Add(('команда в Base64, но внутри только чтение: {0}' -f ($ro -join ', ')))
+            $score += 4
+        } elseif ($null -ne $enc) {
+            $null = $why.Add('PowerShell запущен с командой в Base64 (-EncodedCommand)')
+            $behav += 38
+            $short = ($enc -replace '\s+', ' ').Trim()
+            if ($short.Length -gt 160) { $short = $short.Substring(0, 160) + '…' }
+            $null = $why.Add(('внутри: {0}' -f $short))
+            $encl = $enc.ToLowerInvariant()
+            if ($encl -match 'login data|\\cookies\b|local state|key4\.db|logins\.json|\\tdata\b|wallet') {
+                $null = $why.Add('команда обращается к базам паролей или cookie'); $behav += 30
+            }
+            # Base64 внутри Base64 — обычное дело для помощников (разбор
+            # команд у Claude Code читает так stdin). Опасно, когда
+            # расшифрованное тут же исполняется.
+            if ($encl -match 'frombase64string' -and $encl -match '\biex\b|invoke-expression|scriptblock\]::create|assembly\]::load|\.invoke\(') {
+                $null = $why.Add('внутри расшифровывается и исполняется ещё один слой'); $behav += 32
+            }
+            $cmdl = $cmdl + ' ' + ($encl -replace 'frombase64string', '')
+        } elseif ($cmdl -match '(^|\s)-(e|en|enc|encod|encode|encoded|encodedcommand)(\s|:)') {
             $null = $why.Add('PowerShell запущен с командой в Base64 (-EncodedCommand)')
             $behav += 38
         }
         if ($cmdl -match 'frombase64string|::fromb') { $null = $why.Add('расшифровка Base64 прямо в командной строке'); $behav += 32 }
-        if ($cmdl -match '-w\s+h|-windowstyle\s+hidden|-noni|-nop\b') { $null = $why.Add('скрытое окно / без профиля'); $behav += 18 }
+        # -NoProfile -NonInteractive ставят все программы-помощники, и при
+        # видимой или читающей команде это пустяк. Рядом с закодированной
+        # командой, которая что-то делает, — прежний вес: это почерк
+        # «powershell -nop -noni -enc …» у загрузчиков.
+        if ($cmdl -match '(^|\s)[-/]w(?!o)[a-z]*\s+["'']?(hidden\b|h\b|1\b)') { $null = $why.Add('скрытое окно (-WindowStyle Hidden)'); $behav += 18 }
+        elseif ($cmdl -match '(^|\s)[-/](nop|noni|noprofile|noninteractive)\b') {
+            if ($null -ne $enc -and -not $ro) { $null = $why.Add('скрытое окно / без профиля'); $behav += 18 }
+            else { $null = $why.Add('без профиля и без вопросов — так PowerShell запускают программы-помощники'); $behav += 4 }
+        }
         if ($cmdl -match 'downloadstring|downloadfile|invoke-webrequest|invoke-restmethod|iwr\s|irm\s|start-bitstransfer') {
             $null = $why.Add('скачивание из сети прямо из командной строки'); $behav += 28
         }
-        if ($cmdl -match 'iex|invoke-expression') { $null = $why.Add('выполнение строки как кода (IEX)'); $behav += 30 }
+        if ($cmdl -match '\biex\b|invoke-expression') { $null = $why.Add('выполнение строки как кода (IEX)'); $behav += 30 }
         if ($name -eq 'certutil.exe' -and $cmdl -match '-decode|-urlcache|-f\s+-split') {
             $null = $why.Add('certutil используется для скачивания/декодирования файла'); $behav += 42
         }

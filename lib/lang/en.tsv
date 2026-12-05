@@ -2362,3 +2362,10 @@ Windows без лишнего	Windows without the extras
 рекомендуем	recommended
 из	of
 Файл уже удалён: осмотреть его нельзя.	The file is already deleted, so it cannot be examined.
+процесс завершился раньше, чем его осмотрели: путь неизвестен	the process ended before it could be examined: path unknown
+команда в Base64, но внутри только чтение: {0}	a Base64 command, but it only reads: {0}
+внутри: {0}	inside: {0}
+команда обращается к базам паролей или cookie	the command touches password or cookie databases
+скрытое окно (-WindowStyle Hidden)	hidden window (-WindowStyle Hidden)
+без профиля и без вопросов — так PowerShell запускают программы-помощники	no profile, no prompts: this is how helper programs start PowerShell
+внутри расшифровывается и исполняется ещё один слой	inside, another layer is decoded and executed
