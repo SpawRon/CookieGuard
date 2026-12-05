@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.1.1 — 2026-12-05
+
+### No false alarm when a screenshot tool cleans up
+Tools that render pages to pictures start Chrome with a throwaway profile in Temp and delete it
+seconds later. If the guard found that profile's *Login Data* just before the folder was deleted, it
+could no longer see the browser's own files next to it and raised **a copy of a cookie database
+outside the browser folder**, with a size of 0 KB and the date 31.12.1600 (the date Windows gives
+for a file that no longer exists). A file that disappears together with its browser profile
+(`…\Default\…`, `…\Profile N\…`) is now left alone. A loose copy that gets deleted is still
+reported, and the alarm now says the file is already gone instead of showing a fake size and date.
+
 ## 4.1.0 — 2026-12-04
 
 ### Hide any ad yourself
