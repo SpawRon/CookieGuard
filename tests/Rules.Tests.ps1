@@ -117,6 +117,12 @@ Check 'profile root found from Default\Login Data' ((Get-CgProfileRoot (Join-Pat
 Check 'browser-made profile has no copy marks' (@(Get-CgProfileCopyMarks $fresh).Count -eq 0)
 $loose = Join-Path $work 'loose'; New-Item -ItemType Directory -Force $loose | Out-Null; Set-Content (Join-Path $loose 'Cookies') 'x'
 Check 'loose Cookies file has no profile root' (-not (Get-CgProfileRoot (Join-Path $loose 'Cookies')))
+# рендер в картинки стёр свой профиль раньше, чем обход его осмотрел
+$wiped = Join-Path $work 'shoot-AbC123'
+Check 'wiped throwaway profile: Default\Login Data is quiet' (Test-CgGoneProfileFile (Join-Path $wiped 'Default\Login Data'))
+Check 'wiped throwaway profile: Profile 2\Network\Cookies is quiet' (Test-CgGoneProfileFile (Join-Path $wiped 'Profile 2\Network\Cookies'))
+Check 'deleted flat copy still counts' (-not (Test-CgGoneProfileFile (Join-Path $wiped 'Login Data')))
+Check 'existing profile file is not "gone"' (-not (Test-CgGoneProfileFile (Join-Path $fresh 'Default\Login Data')))
 
 '--- repeat memory'
 Check 'first WARN shown'      (-not (Test-CgRepeat 'proc|a' 'WARN'))

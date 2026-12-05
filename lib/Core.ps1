@@ -14,7 +14,7 @@ $script:HashCache = @{}
 # Версия программы. Та же строка стоит в scripts\Install.ps1 ($Version):
 # её видно в «Приложениях и возможностях», а эту — в окне и в отчёте
 # сторожа, по ней окно понимает, с каким сторожем говорит.
-$script:CgAppVersion = '4.1.0'
+$script:CgAppVersion = '4.1.1'
 
 # ---------- базовое ----------
 
@@ -407,6 +407,15 @@ function Get-CgProfileRoot {
         $d = Split-Path -Parent $d
     }
     return ''
+}
+
+# База исчезла вместе со своим профилем: путь вида …\Default\Login Data,
+# а файла уже нет. Так кончается каждый рендер страниц в картинки —
+# Chrome с --user-data-dir в Temp и rmSync папки через секунды.
+function Test-CgGoneProfileFile {
+    param([string]$File)
+    if ([IO.File]::Exists($File)) { return $false }
+    return ($File -match '\\(Default|Profile \d+|Guest Profile)(\\Network)?\\[^\\]+$')
 }
 
 # Признаки того, что профиль скопирован, а не создан браузером.

@@ -745,13 +745,24 @@ function Invoke-CgCopySweep {
             $key = 'c|' + $fl
             if ($State.Seen.ContainsKey($key)) { continue }
             $State.Seen[$key] = $true
+            # Файл исчез между обходом и проверкой: папку уже стёрли. Так
+            # убирает за собой рендер страниц в картинки (Chrome с
+            # --user-data-dir в Temp живёт секунды, потом rmSync), и Local
+            # State рядом искать поздно. Дата создания такого файла — 1601
+            # год, размер — ноль: показывать их нечестно. В раскладке
+            # профиля (Default\, Profile N\) осматривать нечего, и тревога
+            # была бы ложной; чтение настоящей базы чужой программой ловит
+            # аудит, а не этот обход. Плоская копия, которую успели
+            # удалить, по-прежнему тревога.
+            if (Test-CgGoneProfileFile $f.FullName) { continue }
+            $gone = -not [IO.File]::Exists($f.FullName)
             # Профиль, который браузер создал сам: автотесты, Playwright,
             # рендер страниц в картинки запускают Chrome с
             # --user-data-dir в Temp, и он кладёт туда свои Login Data и
             # Cookies. Это не копия: рядом лежит Local State, а у файлов
             # время записи не раньше времени создания. Копию выдаёт
             # обратное — скопированный файл уносит время записи оригинала.
-            $udd = Get-CgProfileRoot $f.FullName
+            $udd = if ($gone) { '' } else { Get-CgProfileRoot $f.FullName }
             $marks = @()
             if ($udd) {
                 $marks = @(Get-CgProfileCopyMarks $udd)
@@ -763,8 +774,14 @@ function Invoke-CgCopySweep {
                        (($marks | Select-Object -First 5 | ForEach-Object { '  ' + $_ }) -join "`n") +
                        "`nТак готовят cookie к расшифровке через отладочный порт или к отправке наружу."
             }
-            $null = Save-CgEvidence 'copy' ([PSCustomObject]@{ Path = $f.FullName; Size = $f.Length; Created = $f.CreationTime; Marks = $marks })
-            $out += New-CgEvent 'CRIT' 'Копия' 'ПОЯВИЛАСЬ КОПИЯ БАЗЫ COOKIE ВНЕ ПАПКИ БРАУЗЕРА' ("Файл: $($f.FullName)`nРазмер: $([math]::Round($f.Length/1KB)) КБ`nСоздан: $($f.CreationTime)`n`n$why") '' $f.FullName
+            if ($gone) {
+                $null = Save-CgEvidence 'copy' ([PSCustomObject]@{ Path = $f.FullName; Gone = $true; Marks = $marks })
+                $facts = "Файл: $($f.FullName)`nФайл уже удалён: осмотреть его нельзя."
+            } else {
+                $null = Save-CgEvidence 'copy' ([PSCustomObject]@{ Path = $f.FullName; Size = $f.Length; Created = $f.CreationTime; Marks = $marks })
+                $facts = "Файл: $($f.FullName)`nРазмер: $([math]::Round($f.Length/1KB)) КБ`nСоздан: $($f.CreationTime)"
+            }
+            $out += New-CgEvent 'CRIT' 'Копия' 'ПОЯВИЛАСЬ КОПИЯ БАЗЫ COOKIE ВНЕ ПАПКИ БРАУЗЕРА' ("$facts`n`n$why") '' $f.FullName
         }
     }
     return $out
