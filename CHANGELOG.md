@@ -1,5 +1,23 @@
 # Changelog
 
+## 4.1.2 — 2026-12-05
+
+### PowerShell in Base64 is judged by what is inside
+Programs written in Node, VS Code and Claude Code start PowerShell with `-EncodedCommand` just to
+avoid quoting trouble. The guard used to call every such start a suspicious process: Base64 (+38),
+`-NoProfile -NonInteractive` (+18) and "no path to the file" (+25) when the process had already
+finished, which adds up to an alarm for a script that only listed processes. Now the guard decodes
+the command and reads it with PowerShell's own parser:
+- a script that only reads and prints (process lists, dates, file names, JSON) is a note, and the
+  note names its commands;
+- anything else keeps the old weight, and the checks for downloads, `IEX`, a second hidden layer
+  and cookie or password files now see through the Base64, so a hidden download no longer gets
+  past them;
+- `-NoProfile -NonInteractive` alone weighs little, a hidden window still counts in full;
+- a process that ended before it could be examined is "path unknown", not "hides its image".
+
+Replayed on this month's real alerts: no new alarms, one fewer warning.
+
 ## 4.1.1 — 2026-12-05
 
 ### No false alarm when a screenshot tool cleans up
