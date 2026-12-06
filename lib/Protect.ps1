@@ -82,12 +82,22 @@ function Test-CgTask {
 # красным без объяснений.
 function Get-CgHeartbeatPath { Join-Path (Get-CgDir 'state') 'guard-heartbeat.txt' }
 
+# С 4.2.2 отметку пишет отдельный поток сторожа (lib\native\Beat.cs):
+# Alive — процесс жив. Как идёт работа — Stage (этап цикла), StageAge,
+# PassAge (сколько секунд нет законченного прохода). Busy — долгий
+# этап, это не поломка. Stuck — проход не заканчивается 15 минут:
+# цикл завис, наблюдатель перезапускает сторожа.
 function Get-CgGuardInfo {
-    $r = [PSCustomObject]@{ Alive = $false; Age = $null; Version = 0; ProcId = 0; CodeStamp = [int64]0 }
+    $r = [PSCustomObject]@{ Alive = $false; Age = $null; Version = 0; ProcId = 0; CodeStamp = [int64]0
+                            Stage = ''; StageAge = $null; PassAge = $null; Busy = $false; Stuck = $false }
     $hb = Get-CgHeartbeatPath
     if (-not (Test-Path -LiteralPath $hb)) { return $r }
     try {
-        $parts = ([IO.File]::ReadAllText($hb)).Trim() -split '\|'
+        $text = ''
+        for ($i = 0; $i -lt 3 -and -not $text; $i++) {
+            try { $text = ([IO.File]::ReadAllText($hb)).Trim() } catch { Start-Sleep -Milliseconds 30 }
+        }
+        $parts = $text -split '\|'
         $r.Age = ((Get-Date) - [datetime]::Parse($parts[0])).TotalSeconds
         $r.Alive = ($r.Age -lt 90)
         $r.Version = 1
@@ -96,8 +106,27 @@ function Get-CgGuardInfo {
             $r.ProcId = [int]$parts[2]
             $r.CodeStamp = [int64]$parts[3]
         }
+        if ($parts.Count -ge 8) {
+            $r.Version = 3
+            $now = (Get-Date).Ticks
+            $r.Stage = $parts[4]
+            $r.StageAge = [math]::Max(0, ($now - [int64]$parts[5]) / 1e7)
+            $from = [math]::Max([int64]$parts[6], [int64]$parts[7])
+            $r.PassAge = [math]::Max(0, ($now - $from) / 1e7)
+            $r.Busy = ($r.Alive -and $r.Stage -ne 'idle' -and $r.StageAge -gt 20)
+            $r.Stuck = ($r.Alive -and $r.PassAge -gt 900)
+        }
     } catch { }
     return $r
+}
+
+# Процессы сторожа этой установки (и с прежнего места в корне: до
+# переезда в scripts\ сторож жил там). Чужие копии и проверочные
+# запуски из другой папки сюда не попадают.
+function Get-CgGuardProcesses {
+    $mine = [regex]::Escape((Get-CgRoot).TrimEnd('\')) + '\\(scripts\\)?Guard-Service\.ps1'
+    @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { $_.ProcessId -ne $PID -and "$($_.CommandLine)" -match "(?i)$mine" })
 }
 
 function Get-CgGuardHeartbeatAge { (Get-CgGuardInfo).Age }
@@ -110,7 +139,8 @@ function Get-CgCodeStamp {
     $t = [datetime]::MinValue
     $root = Get-CgRoot
     foreach ($f in @(Get-Item -LiteralPath (Join-Path $root 'scripts\Guard-Service.ps1') -ErrorAction SilentlyContinue) +
-                   @(Get-ChildItem -LiteralPath (Join-Path $root 'lib') -Filter *.ps1 -File -ErrorAction SilentlyContinue)) {
+                   @(Get-ChildItem -LiteralPath (Join-Path $root 'lib') -Filter *.ps1 -File -ErrorAction SilentlyContinue) +
+                   @(Get-ChildItem -LiteralPath (Join-Path $root 'lib\native') -Filter *.cs -File -ErrorAction SilentlyContinue)) {
         if ($f.LastWriteTimeUtc -gt $t) { $t = $f.LastWriteTimeUtc }
     }
     return $t.Ticks
@@ -130,14 +160,115 @@ function Restart-CgGuard {
     # Только сторож этой установки и только если он не завершился сам:
     # прежде гасились все powershell с «Guard-Service.ps1» в строке,
     # включая чужие копии и проверочные запуски.
-    # (и с прежнего места в корне: до переезда в scripts\ сторож жил там)
-    $mine = [regex]::Escape((Get-CgRoot).TrimEnd('\')) + '\\(scripts\\)?Guard-Service\.ps1'
-    foreach ($p in (Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue)) {
-        if ($p.ProcessId -eq $PID) { continue }
-        if ("$($p.CommandLine)" -match "(?i)$mine") { try { Stop-Process -Id $p.ProcessId -Force -ErrorAction Stop } catch { } }
-    }
+    foreach ($p in (Get-CgGuardProcesses)) { try { Stop-Process -Id $p.ProcessId -Force -ErrorAction Stop } catch { } }
     Start-Sleep -Milliseconds 600
+    try {
+        $t = Get-ScheduledTask -TaskName $script:CgTaskGuard -ErrorAction Stop
+        if ("$($t.State)" -eq 'Disabled') { $null = Enable-ScheduledTask -TaskName $script:CgTaskGuard -ErrorAction Stop }
+    } catch { }
     try { Start-ScheduledTask -TaskName $script:CgTaskGuard -ErrorAction Stop; return $true } catch { return $false }
+}
+
+# ------------------------------------------------------------
+#  Самопочинка сторожа (4.2.2)
+#
+#  До 4.2.2 сторожа поднимал человек кнопкой «Починить», а наблюдатель
+#  «запускал» задачу, которая и так числилась работающей, — то есть
+#  ничего не делал. Красными раз за разом становились одни и те же две
+#  плиты: «на текущей версии» и «сеть и теневой путь» — обе про то,
+#  жив ли сторож. Теперь чинит тот, кто может, и без кнопки:
+#  наблюдатель (SYSTEM, раз в минуту) и окно с правами администратора.
+#    - задачу сторожа или наблюдателя сняли или выключили — возвращает;
+#    - отметки «жив» нет, проход цикла не заканчивается 15 минут или
+#      сторож дольше 3 минут на старом коде — перезапускает.
+#  Перезапуск — не чаще раза в 3 минуты на всех (общая отметка в
+#  state\) и никогда — сторожа, запущенного меньше 2 минут назад:
+#  долгий первый проход не повод начинать его заново.
+#  Возвращает, что сделано (пусто — чинить было нечего). Причины — в
+#  журнал; фразы ответа постоянные, чтобы окно могло их перевести.
+# ------------------------------------------------------------
+function Get-CgRepairMarkPath { Join-Path (Get-CgDir 'state') 'watchdog-restart.txt' }
+
+# Сторож этой установки запущен меньше двух минут назад — он ещё грузится
+function Test-CgGuardStarting {
+    foreach ($p in (Get-CgGuardProcesses)) {
+        try { if (((Get-Date) - $p.CreationDate).TotalMinutes -lt 2) { return $true } } catch { }
+    }
+    return $false
+}
+
+# Почему сторожа пора перезапустить; $null — не пора
+function Get-CgGuardRestartReason {
+    param($Info = $null)
+    $g = $(if ($Info) { $Info } else { Get-CgGuardInfo })
+    if (-not $g.Alive) { return 'отметки «жив» нет' }
+    if ($g.Stuck) { return ('цикл сторожа не заканчивал проход {0} мин (этап «{1}»)' -f [int]($g.PassAge / 60), $g.Stage) }
+    if ($g.Version -ge 2 -and $g.CodeStamp -lt (Get-CgCodeStamp)) {
+        # Сам он выходит через 30 секунд после конца прохода — если
+        # проход долгий, помогаем
+        $age = 99
+        $p = @(Get-CgGuardProcesses | Where-Object { $_.ProcessId -eq $g.ProcId }) | Select-Object -First 1
+        if ($p) { try { $age = ((Get-Date) - $p.CreationDate).TotalMinutes } catch { } }
+        if ($age -ge 3) { return 'сторож работает на старой версии кода' }
+    }
+    return $null
+}
+
+function Repair-CgGuard {
+    param([string]$By = 'Окно', [switch]$Direct)
+    $done = New-Object System.Collections.Generic.List[string]
+    $s = Get-CgSettings
+    if (-not $s.AutoProtect) { return @() }
+
+    # Test-CgTask: $false — задачи нет; $null — без прав не видно, не трогаем
+    if ($false -eq (Test-CgTask $script:CgTaskGuard)) {
+        try {
+            Register-CgGuardTask -AutoNeutralize:([bool]$s.AutoNeutralize)
+            $done.Add('задача сторожа поставлена заново')
+            Write-CgLog 'CRIT' "${By}: задачу сторожа кто-то снял — поставил обратно"
+        } catch { Write-CgLog 'WARN' "${By}: задачу сторожа вернуть не удалось: $($_.Exception.Message)" }
+    }
+    if ($false -eq (Test-CgTask $script:CgTaskDog)) {
+        try {
+            Register-CgWatchdogTask
+            $done.Add('задача наблюдателя поставлена заново')
+            Write-CgLog 'CRIT' "${By}: задачу наблюдателя кто-то снял — поставил обратно"
+        } catch { Write-CgLog 'WARN' "${By}: задачу наблюдателя вернуть не удалось: $($_.Exception.Message)" }
+    }
+    foreach ($tn in @($script:CgTaskGuard, $script:CgTaskDog)) {
+        try {
+            $t = Get-ScheduledTask -TaskName $tn -ErrorAction Stop
+            if ("$($t.State)" -eq 'Disabled') {
+                $null = Enable-ScheduledTask -TaskName $tn -ErrorAction Stop
+                $done.Add($(if ($tn -eq $script:CgTaskGuard) { 'задача сторожа была выключена — включена' } else { 'задача наблюдателя была выключена — включена' }))
+                Write-CgLog 'CRIT' "${By}: задачу «$tn» кто-то выключил — включил обратно"
+            }
+        } catch { }
+    }
+
+    $why = Get-CgGuardRestartReason
+    if (-not $why -or (Test-CgGuardStarting)) { return @($done) }
+    $mark = Get-CgRepairMarkPath
+    $last = [datetime]::MinValue
+    try { $last = [datetime]::Parse([IO.File]::ReadAllText($mark)) } catch { }
+    if (((Get-Date) - $last).TotalMinutes -lt 3) { return @($done) }
+
+    $lvl = $(if ($why -like 'цикл*') { 'CRIT' } elseif ($why -like '*старой версии*') { 'INFO' } else { 'WARN' })
+    Write-CgLog $lvl "${By}: $why — перезапускаю сторожа"
+    try { [IO.File]::WriteAllText($mark, (Get-Date).ToString('o')) } catch { }
+    if (Restart-CgGuard) { $done.Add('сторож перезапущен') }
+    elseif ($Direct) {
+        # Запасной путь наблюдателя: задачу вернуть не вышло — сторож
+        # запускается напрямую, тоже от SYSTEM (наблюдатель сам SYSTEM)
+        $guardPs = Join-Path (Get-CgRoot) 'scripts\Guard-Service.ps1'
+        if (Test-Path -LiteralPath $guardPs) {
+            $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$guardPs`"")
+            if ($s.AutoNeutralize) { $a += '-AutoNeutralize' }
+            Start-Process (Get-CgPsExe) -ArgumentList $a -WindowStyle Hidden
+            $done.Add('сторож запущен напрямую')
+        }
+    } else { Write-CgLog 'WARN' "${By}: перезапустить сторожа не вышло" }
+    return @($done)
 }
 
 # ------------------------------------------------------------
@@ -477,7 +608,7 @@ function Get-CgProtectParts {
             Heal = $null }
         [PSCustomObject]@{ Key = 'alive'; Core = $true
             Name = 'Сторож работает на текущей версии'
-            Why  = 'Отметка «жив» обновляется каждые 20 секунд и несёт метку кода: сторож на старой версии ничего не чинит и не ведёт летопись.'
+            Why  = 'Отметка «жив» обновляется каждые 15 секунд из отдельного потока и несёт метку кода: сторож на старой версии ничего не чинит и не ведёт летопись. Сломался — наблюдатель перезапускает его сам.'
             Test = { Test-CgGuardCurrent }
             Heal = $null }
         [PSCustomObject]@{ Key = 'watchdog'; Core = $false

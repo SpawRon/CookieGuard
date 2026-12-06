@@ -1,6 +1,6 @@
 ﻿# ============================================================
 #  CookieGuard - Ui.Protect.ps1
-#  Страница «Защита», плашка защиты в заголовке и «Починить».
+#  Страница «Защита», плашка защиты в заголовке и самопочинка.
 #
 #  До 3.3 окно отвечало на вопрос «защищён ли я» только тем, что
 #  видело само. Без прав администратора это меньше половины: правила
@@ -10,8 +10,11 @@
 #
 #  Теперь у каждой части есть источник ответа (lib\Protect.ps1,
 #  Get-CgProtectStatus): окно, сторож или никто. Страница говорит,
-#  чей это ответ и сколько ему секунд, а «Починить» сначала просит
-#  сторожа — он работает от SYSTEM и чинит без окна UAC.
+#  чей это ответ и сколько ему секунд.
+#
+#  С 4.2.2 кнопки «Починить» нет: человек нажимал её раз за разом, а
+#  ломались одни и те же две плиты — обе про то, жив ли сторож. Чинят
+#  наблюдатель и окно с правами сами (Repair-CgGuard, Invoke-CgAutoHeal).
 #
 #  Функции этого файла живут в области окна (CookieGuard.ps1 его
 #  подключает) и пользуются её $ui, $win, $app.
@@ -19,7 +22,7 @@
 
 $script:CgPartShort = @{
     guard     = 'от SYSTEM, без окна, даже когда никто не вошёл'
-    alive     = 'отметка «жив» каждые 20 секунд, с меткой версии'
+    alive     = 'отметка «жив» каждые 15 секунд, с меткой версии'
     watchdog  = 'поднимет сторожа, если его убьют'
     fsaudit   = 'Windows записывает, кто открыл базу cookie'
     sacl      = 'базы cookie, паролей и ключ шифрования всех профилей'
@@ -225,13 +228,13 @@ function Update-CgAutoUi {
         }
         'silent' {
             $ui.ProtHead.Text = (T 'Сторож молчит'); $ui.ProtHead.Foreground = $script:CgColor.Crit
-            $ui.AutoSub.Text = (T 'Автозащита включена, но сторож не отмечался больше полутора минут. Пока он молчит, никто не следит за базами и не возвращает выключенное. «Починить» поднимет его заново.')
+            $ui.AutoSub.Text = (T 'Автозащита включена, но сторож не отмечался больше полутора минут. Наблюдатель от SYSTEM перезапускает его сам, обычно за пару минут, — нажимать ничего не нужно.')
         }
         'broken' {
             $n = $v.Bad.Count
             $ui.ProtHead.Text = $(if ($n -eq 1) { (T '1 часть не работает') } else { ((T '{0} части не работают') -f $n) })
             $ui.ProtHead.Foreground = $script:CgColor.Warn
-            $ui.AutoSub.Text = $(if (-not $app.IsAdmin -and (Test-CgHealSignal)) { (T 'Причина — на плите. «Починить» попросит сторожа: он работает от SYSTEM и вернёт выключенное без окна UAC.') } else { (T 'Причина — на плите. «Починить» один раз попросит права администратора и включит то, что выключено.') })
+            $ui.AutoSub.Text = (T 'Причина — на плите. Сторож проверяет каждую часть раз в минуту и сам возвращает выключенное, а наблюдатель перезапускает самого сторожа — нажимать ничего не нужно.')
         }
         'blind' {
             $ui.ProtHead.Text = (T 'Сломанного не видно'); $ui.ProtHead.Foreground = $script:CgColor.Text
@@ -259,9 +262,10 @@ function Update-CgAutoUi {
     }
 
     $g = $v.Guard
-    $ui.AutoPartsHint.Text = $(if ($g.Alive) { (T 'сторож отметился {0} с назад') -f [int]$g.Age } else { (T 'сторож не отвечает') })
-    $ui.BtnAutoFix.Visibility = $(if ($auto -and ($v.Bad.Count -or $v.State -eq 'silent')) { 'Visible' } else { 'Collapsed' })
-    $ui.BtnAutoFix.ToolTip = $(if (-not $app.IsAdmin -and (Test-CgHealSignal)) { (T 'Попросить сторожа проверить и вернуть выключенное. Окна UAC не будет.') } else { (T 'Включить выключенное с правами администратора.') })
+    $ui.AutoPartsHint.Text = $(
+        if (-not $g.Alive) { (T 'сторож не отвечает') }
+        elseif ($g.Busy) { (T 'сторож занят: {0} · {1} с') -f (Get-CgStageName $g.Stage), [int]$g.StageAge }
+        else { (T 'сторож отметился {0} с назад') -f [int]$g.Age })
     $ui.AutoNeutrState.Text = $(if ($ui.ChkAutoNeutr.IsChecked) { (T 'включён · изымает без вопроса') } else { (T 'выключен · всегда спросит') })
 
     Update-CgProtChip $v
@@ -274,17 +278,32 @@ function Update-CgAutoUi {
 function Get-CgPartFixText {
     param([string]$Key)
     switch ($Key) {
-        'guard'    { return (T 'Задачи сторожа нет. «Починить» поставит её.') }
+        'guard'    { return (T 'Задачи сторожа нет. Наблюдатель или окно с правами администратора поставят её сами.') }
         'alive'    {
             $g = Get-CgGuardInfo
-            if ($g.Alive) { return (T 'Работает старая версия. «Починить» перезапустит сторожа.') }
-            return (T 'Сторож не отвечает. «Починить» запустит его заново.')
+            if ($g.Alive) { return (T 'Работает старая версия. Наблюдатель перезапустит сторожа сам.') }
+            return (T 'Сторож не отвечает. Наблюдатель перезапустит его сам.')
         }
-        'watchdog' { return (T 'Задачи наблюдателя нет. «Починить» создаст её.') }
+        'watchdog' { return (T 'Задачи наблюдателя нет. Окно с правами администратора поставит её само.') }
         'net'      { return (T 'Работает внутри сторожа — оживёт вместе с ним.') }
         'agents'   { return (T 'Агенты живут в стороже — оживут вместе с ним.') }
-        default    { return (T 'Выключено. «Починить» включит; дальше за этим следит сторож.') }
+        default    { return (T 'Выключено. Сторож вернёт это сам при ближайшей проверке.') }
     }
+}
+
+# Этап цикла сторожа — словами (отметка «жив» с 4.2.2 несёт этап)
+$script:CgStageName = @{
+    start    = 'запуск'
+    poll     = 'обход баз и журналов'
+    vt       = 'проверка VirusTotal'
+    defenses = 'проверка частей защиты'
+    key      = 'ключ шифрования'
+    idle     = 'пауза'
+}
+function Get-CgStageName([string]$Stage) {
+    $n = $script:CgStageName[$Stage]
+    if ($n) { return (T $n) }
+    return $Stage
 }
 
 # Базы поштучно
@@ -348,12 +367,48 @@ function Update-CgHealView {
 }
 
 # ------------------------------------------------------------
-#  «Починить» и «Проверить сейчас»
+#  Самопочинка из окна (4.2.2) — вместо кнопки «Починить»
+#
+#  Медленный такт окна (раз в 5 секунд) смотрит на сторожа. Автозащита
+#  включена, а сторож молчит, завис, на старом коде или его задачу
+#  сняли — окно с правами администратора делает то же, что наблюдатель
+#  (Repair-CgGuard), в фоновом опросе: окно не замирает. Без прав это
+#  делает только наблюдатель от SYSTEM. Части выключены, а сторож жив
+#  и на текущем коде — просьба ему вернуть их сейчас, не дожидаясь
+#  минутной проверки. Без окон и вопросов, не чаще раза в минуту
+#  (просьба — раз в 3 минуты).
+# ------------------------------------------------------------
+$script:CgAutoHealAt = [datetime]::MinValue
+$script:CgAutoAskAt = [datetime]::MinValue
+
+function Invoke-CgAutoHeal {
+    $auto = $false
+    try { $auto = [bool](Get-CgSettings).AutoProtect } catch { }
+    if (-not $auto) { return }
+    $now = Get-Date
+    $g = Get-CgGuardInfo
+    $current = ($g.Alive -and $g.Version -ge 2 -and $g.CodeStamp -ge (Get-CgCodeStamp))
+    $bad = @(@($script:CgProbe['protect']) | Where-Object { $_ -and $_.On -eq $false })
+    $tasksGone = @($bad | Where-Object { $_.Key -in @('guard', 'watchdog') }).Count
+    if ($app.IsAdmin -and (-not $current -or $g.Stuck -or $tasksGone) -and ($now - $script:CgAutoHealAt).TotalSeconds -ge 60) {
+        $script:CgAutoHealAt = $now
+        $sync.AutoHeal = $true
+        $script:CgProbeAt['protect'] = $null
+        Start-CgProbe -Only @('protect', 'guardtask')
+        return
+    }
+    $rest = @($bad | Where-Object { $_.Key -notin @('guard', 'alive', 'watchdog', 'net') })
+    if ($current -and $rest.Count -and ($now - $script:CgAutoAskAt).TotalMinutes -ge 3) {
+        $script:CgAutoAskAt = $now
+        if (Send-CgHealRequest) { Write-CgLog 'INFO' ('Окно: попросил сторожа вернуть выключенное — ' + (@($rest | ForEach-Object { $_.Key }) -join ', ')) }
+    }
+}
+
+# ------------------------------------------------------------
+#  «Проверить сейчас»
 #
 #  Без прав администратора: просьба сторожу (событие HealNow), затем
 #  ждём его свежего отчёта — таймер окна смотрит раз в полсекунды.
-#  Сторожа нет, он старой версии или вернуть не смог — прежний путь
-#  через окно UAC, и только с согласия.
 # ------------------------------------------------------------
 $script:CgHealWait = $null
 
@@ -362,28 +417,9 @@ function Request-CgGuardCheck {
     if (-not (Test-CgGuardCurrent)) { return $false }
     if (-not (Send-CgHealRequest)) { return $false }
     $script:CgHealWait = [PSCustomObject]@{ Since = (Get-Date); Until = (Get-Date).AddSeconds(25); Manual = [bool]$Manual }
-    $ui.BtnAutoFix.IsEnabled = $false
     $ui.BtnProtRecheck.IsEnabled = $false
-    Set-Busy $true $(if ($Manual) { 'Сторож проверяет защиту...' } else { 'Сторож проверяет и чинит — без окна UAC...' })
+    Set-Busy $true 'Сторож проверяет защиту...'
     return $true
-}
-
-function Invoke-CgElevatedFix {
-    Set-Busy $true 'Чиню автозащиту...'
-    $fixExtra = @()
-    if ((Get-CgSettings).AutoNeutralize) { $fixExtra = @('-AutoNeutralize') }
-    $ok = Invoke-AuditScript 'Install-Protect.ps1' 'Починка автозащиты' $fixExtra
-    Set-Busy $false
-    Sync-CgToggles
-    Update-GuardStats
-    if ($ok) { Show-CgSnack 'Автозащита починена' 'Сторожу нужно несколько секунд, чтобы отметиться на новой версии.' 'ok' }
-    $script:CgProbeAt['protect'] = $null
-    Start-CgProbe
-}
-
-function Invoke-CgProtFix {
-    if (-not $app.IsAdmin -and (Request-CgGuardCheck)) { return }
-    Invoke-CgElevatedFix
 }
 
 # Вызывается таймером окна: дождались ли ответа сторожа
@@ -395,15 +431,11 @@ function Watch-CgHealWait {
     if (-not $done -and (Get-Date) -lt $w.Until) { return }
     $script:CgHealWait = $null
     Set-Busy $false
-    $ui.BtnAutoFix.IsEnabled = $true
     $ui.BtnProtRecheck.IsEnabled = $true
     Start-CgProbe
 
     if (-not $done) {
-        Show-CgSnack (T 'Сторож не ответил') (T 'За 25 секунд отчёта не пришло. Он мог быть занят — попробуйте ещё раз или почините с правами администратора.') 'warn'
-        if (-not $w.Manual) {
-            if (Confirm-CgDialog -Title 'Сторож не ответил' -Text 'Починить с правами администратора? Windows покажет окно UAC.' -Kind 'question' -Yes 'Починить') { Invoke-CgElevatedFix }
-        }
+        Show-CgSnack (T 'Сторож не ответил') (T 'За 25 секунд отчёта не пришло: он занят долгим проходом. Отчёт придёт сам, а если сторож завис — наблюдатель его перезапустит.') 'warn'
         return
     }
 
@@ -423,8 +455,4 @@ function Watch-CgHealWait {
     }
     $names = @($still | ForEach-Object { $t = $script:CgPartTitle[$_]; if ($t) { T $t } else { $_ } })
     Show-CgSnack ((T 'Не работает частей: {0}') -f $still.Count) (($names | Select-Object -First 3) -join ' · ') 'warn'
-    if (-not $w.Manual) {
-        $txt = (T 'Сторож вернуть не смог: {0}. Попробовать с правами администратора? Windows покажет окно UAC.') -f ($names -join ', ')
-        if (Confirm-CgDialog -Title 'Нужны права администратора' -Text $txt -Kind 'question' -Yes 'Починить') { Invoke-CgElevatedFix }
-    }
 }

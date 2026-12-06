@@ -991,7 +991,7 @@
 
           <!-- ========== ЗАЩИТА ==========
                Наверху — одна фраза о состоянии и чей это ответ: окна или
-               сторожа. Справа — пульт: автозащита и «Починить». Ниже —
+               сторожа. Справа — пульт: автозащита. Чинит сторож сам. Ниже —
                плиты частей, базы поштучно и что сторож возвращал. -->
           <TabItem Header="Защита">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -1029,8 +1029,6 @@
                         </StackPanel>
                         <CheckBox x:Name="TglAuto" Style="{StaticResource Toggle}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                       </Grid>
-                      <Button x:Name="BtnAutoFix" Content="Починить" Style="{StaticResource Primary}" Height="44"
-                              FontSize="14" Visibility="Collapsed" Margin="0,16,0,0" HorizontalAlignment="Stretch"/>
                       <Border Height="1" Background="{StaticResource Line}" Margin="0,16,0,12"/>
                       <StackPanel Orientation="Horizontal">
                         <Button x:Name="BtnProtRecheck" Content="Проверить сейчас" Style="{StaticResource LinkBtn}" Margin="0,0,18,0"/>

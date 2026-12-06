@@ -1,5 +1,30 @@
 # Changelog
 
+## 4.2.2 — 2026-12-06
+
+### The guard repairs itself; the «Fix» button is gone
+«The guard is silent» and two red tiles — «Guard runs the current version» and «Network and shadow
+path» — kept coming back, and «Fix» failed every time with the same error. All three causes were in
+CookieGuard itself:
+- **The «alive» mark was written by the guard's loop between passes.** The first pass after a start
+  took up to four and a half minutes, the mark went stale after ninety seconds, and the window called
+  a working guard silent. A separate thread now writes the mark every 15 seconds, so it only means
+  «the process is alive». The same line carries the loop's current stage: the page shows «guard busy:
+  sweeping databases and logs · 40 s», which is not a fault.
+- **The watchdog never restarted anything.** It started a task that was already marked as running.
+  It now stops the task, ends the guard process and starts it again — when there is no «alive» mark,
+  when a loop pass has not finished for 15 minutes, or when the guard has run old code for more than
+  three minutes after an update. At most once every three minutes, and never a guard started less
+  than two minutes ago. A removed or disabled guard or watchdog task is put back.
+- **«Fix» itself was broken.** The window passed `-AutoNeutralize` to the script as a plain string,
+  and PowerShell rejected it as a positional argument. The same bug stopped «Permanent protection» with
+  auto-quarantine from turning on, and the admin path of the option switches passed the parameter
+  name as its value. Arguments are now passed by name, both in place and through the UAC prompt.
+
+The window with administrator rights now does the watchdog's job in the background, without prompts,
+and says «The guard repaired itself» when it did something. Parts that are switched off are returned
+by the guard within a minute; the window asks it to do that at once.
+
 ## 4.2.1 — 2026-12-06
 
 ### CookieGuard lives in the tray

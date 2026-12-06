@@ -145,7 +145,7 @@ foreach ($n in @('ChipAdmin','ChipAudit','ChipMon','BtnScan','BtnMon','Cards','B
                  'CmbDns','BtnDnsOn','BtnDnsOff','BtnDnsTest','DnsStats',
                  'TitleBar','BtnMinW','BtnMaxW','BtnCloseW','Nav','BtnScanFiles','BtnScanFiles2',
                  'TglAudit','TglGuard','AuditSub',
-                 'TglAuto','AutoSub','BtnAutoMore','BtnAutoFix','ProtHead','AutoCount','AutoNeutrState',
+                 'TglAuto','AutoSub','BtnAutoMore','ProtHead','AutoCount','AutoNeutrState',
                  'GridNet','BtnNetRefresh','ChkNetOnlyBad','NetStats','GridApp','BtnAppRefresh','ChkAppOnlyMarked','AppStats',
                  'BtnDnsMain','BtnDnsMore','BtnAdMore','BtnVtMore','BtnBaseMore','BtnUpdMore','ScaleState','CmbScale','AutoPartsBox','AutoParts','AutoPartsHint',
                  'Inspector','InspKind','InspTitle','BtnInspClose','BtnDiag',
@@ -317,6 +317,13 @@ $probeScript = {
         if (-not $only) { try { $null = Initialize-CgListsTask } catch { } }
         # Значок в трее: задача от имени человека, при входе в Windows
         if (-not $only) { try { $null = Initialize-CgTrayTask } catch { } }
+        # Самопочинка сторожа: окно с правами делает то же, что
+        # наблюдатель, — без кнопки и без вопросов (Repair-CgGuard).
+        # Здесь, а не в потоке окна: перезапуск ждёт планировщик.
+        if ($sync.AutoHeal) {
+            $sync.AutoHeal = $false
+            try { $sync.Healed = @(Repair-CgGuard -By 'Окно') } catch { }
+        }
         $out = @{}
         $q = & ([scriptblock]::Create($set))
         foreach ($k in $q.Keys) {
@@ -433,7 +440,7 @@ function Update-Cards {
     if ($g.Alive -and (Test-CgGuardCurrent)) {
         $null = $ui.Cards.Children.Add((New-Card 'Сторож' 'работает' '#36EBA6' ((T 'от SYSTEM · отметился {0} с назад') -f [int]$g.Age)))
     } elseif ($g.Alive) {
-        $null = $ui.Cards.Children.Add((New-Card 'Сторож' 'старая версия' '#FFB648' 'Перезапустится сам или по «Починить»'))
+        $null = $ui.Cards.Children.Add((New-Card 'Сторож' 'старая версия' '#FFB648' 'Наблюдатель перезапустит его сам'))
     } elseif ($pv.Auto) {
         $null = $ui.Cards.Children.Add((New-Card 'Сторож' 'молчит' '#FF4F7B' 'Не отмечался больше полутора минут'))
     } else {
@@ -553,7 +560,7 @@ function Update-CgHero {
     switch ($pv.State) {
         'silent' {
             $ui.HeroHead.Text = (T 'Сторож молчит')
-            $ui.HeroSub.Text = (T 'Пока сторож не отмечается, за базами cookie никто не следит. Откройте «Защиту» — там «Починить».') + ' ' + $scanLine
+            $ui.HeroSub.Text = (T 'Пока сторож не отмечается, за базами cookie никто не следит. Наблюдатель поднимет его сам — нажимать ничего не нужно.') + ' ' + $scanLine
             return
         }
         'broken' {
@@ -2091,8 +2098,15 @@ function Invoke-AuditScript {
             # вывода. С прежним «2>&1» этот поток мимо $out, и окно рапортовало
             # «завершено» даже когда сценарий выходил с ошибкой: снаружи это
             # выглядело как «ничего не работает и ничего не сказано».
+            #
+            # Ключи — именованными (ConvertTo-CgScriptArgs, lib\Core.ps1):
+            # строка «-AutoNeutralize» в массиве уходила позиционно, и
+            # сценарий падал, не начав работу.
+            $sa = ConvertTo-CgScriptArgs $Extra
+            $named = $sa.Named
+            $pos = @($sa.Positional)
             $global:LASTEXITCODE = 0
-            $out = (& $sp @Extra *>&1 | Out-String)
+            $out = (& $sp @named @pos *>&1 | Out-String)
             $code = [int]$global:LASTEXITCODE
         } else {
             # Прав нет — нужен отдельный процесс с повышением; окно UAC
@@ -2101,7 +2115,7 @@ function Invoke-AuditScript {
             # поэтому дочерний процесс сам пишет отчёт в файл.
             $tmp = Join-Path $env:TEMP ('cookieguard-run-{0}.log' -f [Guid]::NewGuid().ToString('N').Substring(0, 8))
             $extraText = ''
-            if ($Extra.Count) { $extraText = ' ' + (($Extra | ForEach-Object { "'$_'" }) -join ' ') }
+            if ($Extra.Count) { $extraText = ' ' + (Format-CgScriptArgs $Extra) }
             $cmd = "& '$sp'$extraText *>&1 | Out-File -LiteralPath '$tmp' -Encoding utf8; exit `$LASTEXITCODE"
             $p = Start-Process powershell -Verb RunAs -Wait -PassThru -ArgumentList @(
                 '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-Command', $cmd)
@@ -2235,7 +2249,7 @@ $timer.Add_Tick({
     while ($app.MonItems.Count -gt 3000) { $app.MonItems.RemoveAt($app.MonItems.Count - 1) }
     if ($script:CgRecentDirty) { $script:CgRecentDirty = $false; Update-CgRecent; Update-CgNavBadges }
 
-    # ответ сторожа на «Починить» / «Проверить сейчас»
+    # ответ сторожа на «Проверить сейчас»
     if ($script:CgHealWait) { Watch-CgHealWait }
 
     if ($sync.Running -and $sync.Mode -ne $app.MonMode) { $app.MonMode = $sync.Mode; Set-CgMonChip }
@@ -2259,6 +2273,11 @@ $timer.Add_Tick({
             $sync.Probe = $null
             Show-CgProbed
             Save-CgProbeCache
+        }
+        $healed = @($sync.Healed | Where-Object { $_ })
+        $sync.Healed = $null
+        if ($healed.Count) {
+            Show-CgSnack (T 'Сторож починен сам') ((@($healed | ForEach-Object { T "$_" })) -join ' · ') 'ok'
         }
     }
 
@@ -2386,13 +2405,14 @@ $timer.Add_Tick({
 })
 $timer.Start()
 
-# Медленный такт: пульс сторожа, счётчики, сутки монитора. Отметку
-# «жив» сторож пишет раз в 20 секунд — чаще смотреть незачем.
+# Медленный такт: пульс сторожа, самопочинка, счётчики, сутки монитора.
+# Отметку «жив» сторож пишет раз в 15 секунд — чаще смотреть незачем.
 $script:CgRecentDirty = $false
 $slowTimer = New-Object System.Windows.Threading.DispatcherTimer
 $slowTimer.Interval = [TimeSpan]::FromSeconds(5)
 $slowTimer.Add_Tick({
     try { Update-CgGuardPulse } catch { }
+    try { Invoke-CgAutoHeal } catch { }
     try { if ($ui.Tabs.SelectedIndex -eq $script:CgPageByKey['mon']) { Update-CgMonHist } } catch { }
     # отчёт сторожа обновился — плиты защиты и плашка заголовка тоже
     try {
@@ -3118,7 +3138,7 @@ function Sync-CgToggles {
     }
 }
 
-# Плиты частей автозащиты, «Починить» и ответ сторожа — в lib\Ui.Protect.ps1
+# Плиты частей автозащиты, самопочинка и ответ сторожа — в lib\Ui.Protect.ps1
 
 function New-CgText {
     param([string]$Text, [double]$Size = 13, [string]$Color = '#EEF0FB', [string]$Margin = '0')
@@ -3258,8 +3278,6 @@ foreach ($it in $ui.CmbScale.Items) {
 $script:CgScaleInit = $false
 $ui.ScaleState.Text = (T 'сейчас')
 
-# «Починить»: сначала просьба сторожу (без окна UAC), потом — права
-$ui.BtnAutoFix.Add_Click({ Invoke-CgProtFix })
 $ui.BtnProtRecheck.Add_Click({
     if (-not $app.IsAdmin -and (Request-CgGuardCheck -Manual)) { return }
     $script:CgProbeAt['protect'] = $null
@@ -3439,7 +3457,7 @@ function Invoke-CgLateInit {
     # Монитор помнит, включали ли его: включать каждый раз руками не нужно
     if (Get-CgPref 'MonitorOn' $true) { Start-Monitor } else { Set-CgMonChip }
     if (-not $app.IsAdmin -and (Test-CgGuardCurrent)) {
-        Set-Status 'Окно без прав администратора: состояние защиты — по ответу сторожа, «Починить» попросит его же.'
+        Set-Status 'Окно без прав администратора: состояние защиты — по ответу сторожа, чинят сторож и наблюдатель.'
     } elseif (-not $app.IsAdmin) {
         Set-Status 'Запущено без прав администратора. Включение аудита запросит повышение прав отдельно.'
     } else {

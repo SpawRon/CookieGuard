@@ -82,12 +82,12 @@ function Update-CgGuardPulse {
     if ($g.Alive -and (Test-CgGuardCurrent)) {
         $ui.StatusDot.Fill = (New-CgBrush $script:CgColor.Ok)
         $ui.StatusGuard.Text = ((T 'сторож · {0} с') -f [int]$g.Age)
-        $ui.StatusGuardBtn.ToolTip = (T 'Сторож работает от SYSTEM и отмечается каждые 20 секунд. Щелчок — страница «Защита».')
+        $ui.StatusGuardBtn.ToolTip = (T 'Сторож работает от SYSTEM и отмечается каждые 15 секунд. Щелчок — страница «Защита».')
         Set-CgPulse 'alive' $script:CgColor.Ok
     } elseif ($g.Alive) {
         $ui.StatusDot.Fill = (New-CgBrush $script:CgColor.Warn)
         $ui.StatusGuard.Text = (T 'сторож · старая версия')
-        $ui.StatusGuardBtn.ToolTip = (T 'Сторож работает на коде старше установленного. Он перезапустится сам в течение минуты или по «Починить».')
+        $ui.StatusGuardBtn.ToolTip = (T 'Сторож работает на коде старше установленного и перезапустится сам в течение нескольких минут.')
         Set-CgPulse 'old' $script:CgColor.Warn
     } elseif ($auto) {
         $ui.StatusDot.Fill = (New-CgBrush $script:CgColor.Crit)

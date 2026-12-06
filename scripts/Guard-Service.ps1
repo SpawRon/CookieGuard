@@ -226,15 +226,27 @@ if ($script:CgHealSquatted) {
     # это повод разобраться — так ведёт себя тот, кто мешает защите.
     $msg = 'Имя события для просьб окна (' + $script:CgHealEventName + ') заняла чужая программа'
     Write-CgLog 'WARN' $msg
-    Write-CgEventRecord (New-CgEvent 'WARN' 'Защита' $msg 'Сторож его не взял: просьбы «Починить» без прав администратора отключены, окно будет просить права. Защита при этом работает как обычно. Чтобы найти, кто держит имя, поможет Process Explorer (поиск по «CookieGuard.HealNow»).') 'guard'
+    Write-CgEventRecord (New-CgEvent 'WARN' 'Защита' $msg 'Сторож его не взял: окно без прав администратора не сможет попросить проверку сейчас. Защита при этом работает как обычно — сторож сам проверяет всё раз в минуту. Чтобы найти, кто держит имя, поможет Process Explorer (поиск по «CookieGuard.HealNow»).') 'guard'
 } elseif (-not $script:HealSignal) {
-    Write-CgLog 'WARN' 'Событие для просьб окна не создано: «Починить» без прав администратора будет просить повышения'
+    Write-CgLog 'WARN' 'Событие для просьб окна не создано: окно без прав администратора не сможет попросить проверку сейчас'
 }
 
+# Отметку «жив» пишет отдельный поток раз в 15 секунд (lib\native\Beat.cs):
+# долгий проход цикла больше не выглядит как смерть сторожа. Цикл
+# сообщает только, на каком он этапе и когда закончил проход.
+$script:CgBeat = $false
+try {
+    Add-CgType 'Cg.Beat' (Read-CgText 'lib\native\Beat.cs')
+    [Cg.Beat]::Start($hbPath, [int64]$codeStamp, $PID, 15000)
+    $script:CgBeat = $true
+} catch { Write-CgLog 'WARN' ("Отметка «жив» из отдельного потока не запустилась — пишет цикл: $($_.Exception.Message)") }
+
 function Write-CgHeartbeat {
+    if ($script:CgBeat) { [Cg.Beat]::WriteNow(); return }
     $t = '{0}|v2|{1}|{2}' -f (Get-Date).ToString('o'), $PID, $codeStamp
     try { [IO.File]::WriteAllText($hbPath, $t, [Text.UTF8Encoding]::new($false)) } catch { }
 }
+function Set-CgBeatStage([string]$Name) { if ($script:CgBeat) { [Cg.Beat]::SetStage($Name) } }
 Write-CgHeartbeat
 
 $state = New-CgMonitorState -Persist
@@ -254,6 +266,7 @@ $lastBeat = Get-Date
 $lastCode = Get-Date
 
 while ($true) {
+    Set-CgBeatStage 'poll'
     try {
         foreach ($e in (Invoke-CgMonitorPoll $state -Source 'guard')) {
             $tsw = [Diagnostics.Stopwatch]::StartNew()
@@ -269,6 +282,7 @@ while ($true) {
 
     # Автопроверка VirusTotal: сторож только поднимает рабочего, когда в
     # очереди есть дело, и забирает его тревоги. Сети здесь нет.
+    Set-CgBeatStage 'vt'
     try {
         foreach ($e in (Invoke-CgVtTick $state)) {
             Write-CgEventRecord $e 'guard'
@@ -294,6 +308,7 @@ while ($true) {
             Write-CgLog 'INFO' 'Окно попросило проверить защиту сейчас'
             $script:HealLoggedAt = Get-Date
         }
+        Set-CgBeatStage 'defenses'
         try { Watch-Defenses 'request' } catch { Write-CgLog 'WARN' ("Сбой проверки защиты: $($_.Exception.Message)") }
         $lastWatch = Get-Date
         Write-CgHeartbeat; $lastBeat = Get-Date
@@ -301,6 +316,7 @@ while ($true) {
 
     if (((Get-Date) - $lastWatch).TotalSeconds -ge 60) {
         $why = $(if ($script:FirstWatch) { 'start' } else { 'tick' })
+        Set-CgBeatStage 'defenses'
         try { Watch-Defenses $why } catch { Write-CgLog 'WARN' ("Сбой проверки защиты: $($_.Exception.Message)") }
         $lastWatch = Get-Date
         Write-CgHeartbeat; $lastBeat = Get-Date
@@ -309,6 +325,7 @@ while ($true) {
     # Ключ шифрования: Local State, пересохранённый браузером, —
     # обратно под аудит на этом же такте, а не через минуту
     if ($script:AutoProtectOn) {
+        Set-CgBeatStage 'key'
         try {
             $n = Invoke-CgKeyWatch $state.Targets
             if ($n -and ((Get-Date) - $script:KeyLoggedAt).TotalMinutes -ge 60) {
@@ -322,12 +339,15 @@ while ($true) {
         $lastCode = Get-Date
         if ((Get-CgCodeStamp) -gt $codeStamp) {
             Write-CgLog 'INFO' 'Код программы обновлён — сторож перезапускается на новой версии'
-            # Без отметки «жив» наблюдатель поднимет сторожа в течение минуты
+            # Без отметки «жив» наблюдатель поднимет сторожа в течение минуты.
+            # Поток отметки — остановить раньше: иначе он вернёт файл.
+            if ($script:CgBeat) { try { [Cg.Beat]::Stop() } catch { } }
             Remove-Item -LiteralPath $hbPath -Force -ErrorAction SilentlyContinue
             try { if ($script:GuardMutex) { $script:GuardMutex.ReleaseMutex() } } catch { }
             exit 0
         }
     }
 
+    if ($script:CgBeat) { [Cg.Beat]::PassDone() }
     Start-Sleep -Milliseconds $IntervalMs
 }

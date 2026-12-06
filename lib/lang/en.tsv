@@ -2473,3 +2473,30 @@ CookieGuard обезвредил угрозу	CookieGuard neutralised a threat
 Защиту в реальном времени выключили, и другого антивируса нет. Разберитесь немедленно.	Real-time protection was turned off and there is no other antivirus. Deal with it now.
 Было выключено и включено обратно: {0}	Was turned off and turned back on: {0}
 это сам CookieGuard: значок в трее и уведомления сторожа	this is CookieGuard itself: the tray icon and guard notifications
+Автозащита включена, но сторож не отмечался больше полутора минут. Наблюдатель от SYSTEM перезапускает его сам, обычно за пару минут, — нажимать ничего не нужно.	Auto-protection is on, but the guard has not checked in for more than a minute and a half. The watchdog (SYSTEM) restarts it by itself, usually within a couple of minutes — there is nothing to press.
+Выключено. Сторож вернёт это сам при ближайшей проверке.	Off. The guard turns it back on by itself at its next check.
+За 25 секунд отчёта не пришло: он занят долгим проходом. Отчёт придёт сам, а если сторож завис — наблюдатель его перезапустит.	No report in 25 seconds: the guard is busy with a long pass. The report will arrive by itself, and if the guard hangs, the watchdog restarts it.
+Задачи наблюдателя нет. Окно с правами администратора поставит её само.	The watchdog task is missing. The window with administrator rights recreates it by itself.
+Задачи сторожа нет. Наблюдатель или окно с правами администратора поставят её сами.	The guard task is missing. The watchdog or the window with administrator rights recreates it by itself.
+Окно без прав администратора: состояние защиты — по ответу сторожа, чинят сторож и наблюдатель.	Window without administrator rights: protection state comes from the guard; the guard and the watchdog do the repairs.
+Пока сторож не отмечается, за базами cookie никто не следит. Наблюдатель поднимет его сам — нажимать ничего не нужно.	While the guard is not checking in, nobody watches the cookie databases. The watchdog brings it back by itself — there is nothing to press.
+Причина — на плите. Сторож проверяет каждую часть раз в минуту и сам возвращает выключенное, а наблюдатель перезапускает самого сторожа — нажимать ничего не нужно.	The reason is on the tile. The guard checks every part once a minute and turns back on whatever was switched off, and the watchdog restarts the guard itself — there is nothing to press.
+Работает старая версия. Наблюдатель перезапустит сторожа сам.	An old version is running. The watchdog will restart the guard by itself.
+сторож занят: {0} · {1} с	guard busy: {0} · {1} s
+Сторож не отвечает. Наблюдатель перезапустит его сам.	The guard isn't responding. The watchdog will restart it by itself.
+Сторож починен сам	The guard repaired itself
+Сторож работает на коде старше установленного и перезапустится сам в течение нескольких минут.	The guard runs code older than what is installed and will restart by itself within a few minutes.
+Сторож работает от SYSTEM и отмечается каждые 15 секунд. Щелчок — страница «Защита».	The guard runs as SYSTEM and checks in every 15 seconds. Click for the Protection page.
+Наблюдатель перезапустит его сам	The watchdog will restart it by itself
+отметка «жив» каждые 15 секунд, с меткой версии	“alive” mark every 15 seconds, with a version stamp
+Отметка «жив» обновляется каждые 15 секунд из отдельного потока и несёт метку кода: сторож на старой версии ничего не чинит и не ведёт летопись. Сломался — наблюдатель перезапускает его сам.	The “alive” mark is refreshed every 15 seconds from a separate thread and carries a code stamp: a guard on an old version repairs nothing and keeps no event journal. If it breaks, the watchdog restarts it by itself.
+обход баз и журналов	sweeping databases and logs
+проверка VirusTotal	VirusTotal check
+проверка частей защиты	checking protection parts
+пауза	pause
+задача сторожа поставлена заново	guard task recreated
+задача наблюдателя поставлена заново	watchdog task recreated
+задача сторожа была выключена — включена	guard task was disabled — enabled again
+задача наблюдателя была выключена — включена	watchdog task was disabled — enabled again
+сторож перезапущен	guard restarted
+сторож запущен напрямую	guard started directly

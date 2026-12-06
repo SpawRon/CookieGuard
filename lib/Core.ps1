@@ -14,7 +14,7 @@ $script:HashCache = @{}
 # Версия программы. Та же строка стоит в scripts\Install.ps1 ($Version):
 # её видно в «Приложениях и возможностях», а эту — в окне и в отчёте
 # сторожа, по ней окно понимает, с каким сторожем говорит.
-$script:CgAppVersion = '4.2.1'
+$script:CgAppVersion = '4.2.2'
 
 # ---------- базовое ----------
 
@@ -1101,6 +1101,55 @@ function Get-CgRiskLevel {
     if ($Score -ge 32) { return 'WARN' }
     if ($Score -ge 14) { return 'NOTE' }
     return 'OK'
+}
+
+# ------------------------------------------------------------
+#  Аргументы сценарию списком строк — в настоящие параметры
+#
+#  «& $sp @('-AutoNeutralize')» передаёт строку «-AutoNeutralize»
+#  позиционно, а не ключом, и сценарий падает: «Не удается найти
+#  позиционный параметр, принимающий аргумент "-AutoNeutralize"». То же
+#  в -Command для окна UAC, где каждый аргумент брался в кавычки. Так до
+#  4.2.2 не работала «Починка автозащиты», а Set-Option.ps1 получал имя
+#  параметра значением.
+#  «-Имя значение» — именованный, «-Ключ» без значения — $true,
+#  «-Имя:значение» — именованный, остальное — позиционное.
+# ------------------------------------------------------------
+function ConvertTo-CgScriptArgs {
+    param([string[]]$List = @())
+    $named = @{}
+    $pos = New-Object System.Collections.Generic.List[string]
+    $List = @($List | Where-Object { $null -ne $_ -and "$_" -ne '' })
+    for ($i = 0; $i -lt $List.Count; $i++) {
+        $a = "$($List[$i])"
+        $m = [regex]::Match($a, '^-([A-Za-z_]\w*)(:(.*))?$')
+        if (-not $m.Success) { $pos.Add($a); continue }
+        $n = $m.Groups[1].Value
+        if ($m.Groups[2].Success) {
+            $v = $m.Groups[3].Value
+            $named[$n] = $(if ($v -eq '$true') { $true } elseif ($v -eq '$false') { $false } else { $v })
+        } elseif ($i + 1 -lt $List.Count -and "$($List[$i + 1])" -notmatch '^-[A-Za-z_]') {
+            $named[$n] = "$($List[$i + 1])"
+            $i++
+        } else {
+            $named[$n] = $true
+        }
+    }
+    return [PSCustomObject]@{ Named = $named; Positional = $pos.ToArray() }
+}
+
+# То же — строкой для powershell -Command: ключи без кавычек, значения в них
+function Format-CgScriptArgs {
+    param([string[]]$List = @())
+    $sa = ConvertTo-CgScriptArgs $List
+    $parts = New-Object System.Collections.Generic.List[string]
+    foreach ($k in @($sa.Named.Keys | Sort-Object)) {
+        $v = $sa.Named[$k]
+        if ($v -is [bool]) { $parts.Add($(if ($v) { "-$k" } else { "-${k}:`$false" })) }
+        else { $parts.Add("-$k '" + ("$v" -replace "'", "''") + "'") }
+    }
+    foreach ($p in $sa.Positional) { $parts.Add("'" + ("$p" -replace "'", "''") + "'") }
+    return ($parts -join ' ')
 }
 
 # Язык интерфейса: функция T и перевод разметки. Здесь, а не в
