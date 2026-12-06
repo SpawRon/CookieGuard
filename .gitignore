@@ -27,3 +27,6 @@ desktop.ini
 
 # собранные один раз библиотеки C# (lib\Core.ps1, Add-CgType)
 cache/
+
+# локальные настройки Claude Code
+/.claude/
