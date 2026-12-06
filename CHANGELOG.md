@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.1.3 — 2026-12-06
+
+### No "unsigned module inside the browser" from someone else's process
+The check for foreign libraries inside the browser takes the list of browser processes and then
+reads each one's modules. Windows answers by process number, and Chrome keeps a hundred processes
+that open and close all the time. When a tab closed while the check was still running, its number
+could go to a new program, and that program's modules were reported as if they were inside
+Chrome. That is how Git's `bash.exe` and its `msys-2.0.dll` showed up as "Браузер". The check now
+looks at a process only when its file and its main module are the same browser it listed.
+
 ## 4.1.2 — 2026-12-05
 
 ### PowerShell in Base64 is judged by what is inside

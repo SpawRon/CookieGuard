@@ -413,10 +413,19 @@ function Invoke-CgInjectionSweep {
     $out = @()
     $checked = 0
     foreach ($p in @(Get-Process -Name chrome, msedge, brave, vivaldi, opera, browser, firefox -ErrorAction SilentlyContinue)) {
+        # Путь и модули Windows отдаёт по номеру процесса, а не по тому,
+        # что попало в список. У Chrome сотня процессов, вкладки и
+        # помощники рождаются и умирают, обход идёт секундами — и номер
+        # закрывшейся вкладки успевал достаться bash.exe от Git: его
+        # msys-2.0.dll звенела как «неподписанный модуль внутри браузера».
+        # Судим процесс, только если и путь, и главный модуль — тот же
+        # браузер, что был в списке.
         $exe = ''; try { $exe = $p.Path } catch { }
         if (-not $exe) { continue }
+        if ([IO.Path]::GetFileNameWithoutExtension($exe) -ine $p.ProcessName) { continue }
         $bdir = (Split-Path -Parent $exe).ToLowerInvariant()
         $mods = @(); try { $mods = @($p.Modules) } catch { continue }
+        if (-not $mods.Count -or "$($mods[0].FileName)" -ine $exe) { continue }
         foreach ($m in $mods) {
             $mp = "$($m.FileName)"
             if (-not $mp) { continue }
