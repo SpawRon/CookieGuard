@@ -9,3 +9,4 @@
 /tests export-ignore
 /.github export-ignore
 /.gitattributes export-ignore
+/build/readme-art export-ignore
