@@ -1,5 +1,35 @@
 # Changelog
 
+## 4.2.1 — 2026-12-06
+
+### CookieGuard lives in the tray
+The guard runs as SYSTEM in session 0, where a tray icon and pop-up alerts never reach the screen.
+Since 3.1 its icon was drawn where nobody could see it, and alarms with the window closed passed in
+silence. Now a small tray process runs for the signed-in user (task «CookieGuard Tray», at sign-in, no
+admin rights):
+- the shield in the tray says whether protection works; a yellow dot means the guard has stopped
+  answering, a red dot means an alarm you have not opened yet;
+- the guard's alarms appear as Windows notifications again (the guard leaves them in
+  `state\notify.jsonl`, the tray shows them);
+- a click opens the window, or brings the open one forward without a second admin prompt;
+- Windows 11 hides new icons under the arrow; CookieGuard is put on the taskbar once, and your own
+  choice is never overridden after that.
+
+### Its own taskbar button and the real icon
+- The window lived in `powershell.exe`, so the taskbar called it «Windows PowerShell», and with two
+  windows the shared button showed a blank icon. The window now carries its own name, icon and
+  relaunch command: the button reads «CookieGuard», shows the shield, and pinning it starts
+  CookieGuard.exe.
+- A second launch brings the open window forward instead of opening another one.
+- The title bar shows the same shield as the program icon and the GitHub page; it was a separate
+  purple drawing.
+
+### No Terminal window from background tasks
+On Windows 11 with Terminal as the default console, `powershell -WindowStyle Hidden` started by the
+Task Scheduler opened a Terminal window for as long as the script ran. The tray and the ad-block list
+updates now start through `conhost --headless`, with no window at all. The monitor and the autostart
+check recognise these exact command lines as CookieGuard's own.
+
 ## 4.2.0 — 2026-12-06
 
 ### Every alert is checked on VirusTotal, on the thing that matters

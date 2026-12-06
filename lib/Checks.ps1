@@ -461,13 +461,20 @@ function Get-CgCertFindings {
 function Test-CgOwnTaskCommand {
     param([string]$Kind, [string]$Name, [string]$Command)
     if ($Kind -ne 'Задача') { return '' }
-    $what = @{ '\CookieGuard Watcher' = 'Guard-Service.ps1'; '\CookieGuard Watchdog' = 'Watchdog.ps1'; '\CookieGuard Lists' = 'Update-Lists.ps1' }
+    $what = @{ '\CookieGuard Watcher' = 'Guard-Service.ps1'; '\CookieGuard Watchdog' = 'Watchdog.ps1'; '\CookieGuard Lists' = 'Update-Lists.ps1'; '\CookieGuard Tray' = 'Tray.ps1' }
     if (-not $what.ContainsKey($Name)) { return '' }
     $ps = Join-Path $env:windir 'System32\WindowsPowerShell\v1.0\powershell.exe'
     $file = Join-Path (Get-CgRoot) ('scripts\' + $what[$Name])
     if (-not (Test-Path -LiteralPath $file)) { return '' }
-    $re = '^"?' + [regex]::Escape($ps) + '"? -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + [regex]::Escape($file) + '"( -AutoNeutralize)?$'
+    # Значок и списки идут через conhost --headless (без окна Терминала)
+    $ch = Join-Path $env:windir 'System32\conhost.exe'
+    $lead = '"?' + [regex]::Escape($ps) + '"?'
+    if ($what[$Name] -in @('Tray.ps1', 'Update-Lists.ps1')) {
+        $lead = '(' + $lead + '|"?' + [regex]::Escape($ch) + '"? --headless "' + [regex]::Escape($ps) + '")'
+    }
+    $re = '(?i)^' + $lead + ' -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + [regex]::Escape($file) + '"( -AutoNeutralize)?$'
     if ($Command.Trim() -notmatch $re) { return '' }
+    if ($what[$Name] -eq 'Tray.ps1') { return 'значок в трее и уведомления сторожа' }
     if ($what[$Name] -eq 'Watchdog.ps1') { return 'наблюдатель, раз в минуту проверяет, что защита на месте' }
     if ($what[$Name] -eq 'Update-Lists.ps1') { return 'обновляет списки опасных сайтов и рекламы для блокировщика в браузере' }
     return 'сторож, следит за файлами cookie'

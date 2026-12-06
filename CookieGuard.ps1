@@ -5,7 +5,10 @@
 # ============================================================
 
 [CmdletBinding()]
-param()
+param(
+    # Перезапуск самим окном (смена языка): ждать, пока старое окно закроется
+    [switch]$Restart
+)
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Xaml, System.Windows.Forms, Microsoft.VisualBasic
@@ -29,6 +32,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
 . (Join-Path $PSScriptRoot 'lib\Remedy.ps1')
 . (Join-Path $PSScriptRoot 'lib\Inspect.ps1')
 . (Join-Path $PSScriptRoot 'lib\AdBlock.ps1')
+. (Join-Path $PSScriptRoot 'lib\Tray.ps1')
 . (Join-Path $PSScriptRoot 'lib\Ui.Theme.ps1')
 . (Join-Path $PSScriptRoot 'lib\Ui.Dialogs.ps1')
 . (Join-Path $PSScriptRoot 'lib\Ui.Actions.ps1')
@@ -51,9 +55,26 @@ $ErrorActionPreference = 'Continue'
 #  New-CgWindow) Windows тогда и показывает.
 # ------------------------------------------------------------
 if (-not ('Cg.AppId' -as [type])) {
-    try { Add-CgType 'Cg.AppId' (Read-CgText 'lib\native\AppId.cs') } catch { }
+    try { Add-CgType 'Cg.AppId' (Read-CgText 'lib\native\AppId.cs') -Refs System.Windows.Forms } catch { }
 }
 try { $null = [Cg.AppId]::SetCurrentProcessExplicitAppUserModelID('CookieGuard.App') } catch { }
+
+# ------------------------------------------------------------
+#  Одно окно
+#
+#  Второй запуск (ярлык, значок в трее) открывал второе окно: два
+#  окна делили одну кнопку на панели задач, и Windows рисовала на ней
+#  пустой значок. Теперь второй запуск поднимает первое окно и выходит.
+# ------------------------------------------------------------
+$script:CgWinMutex = New-Object System.Threading.Mutex($false, 'Local\CookieGuard.Window')
+$ownWin = $false
+$waitMs = 0
+if ($Restart) { $waitMs = 15000 }
+try { $ownWin = $script:CgWinMutex.WaitOne($waitMs) } catch [System.Threading.AbandonedMutexException] { $ownWin = $true }
+if (-not $ownWin) {
+    try { $null = [Cg.AppId]::AskShow([Cg.AppId]::FindMainWindow($PID)) } catch { }
+    exit 0
+}
 
 # ------------------------------------------------------------
 #  Загрузка окна
@@ -64,6 +85,34 @@ try { $null = [Cg.AppId]::SetCurrentProcessExplicitAppUserModelID('CookieGuard.A
 # ------------------------------------------------------------
 $win = New-CgWindow $script:CgMainXaml
 Set-CgDialogOwner $win
+
+# Своя кнопка на панели задач: имя «CookieGuard» и значок программы,
+# даже когда окон несколько; закреплённая кнопка запускает
+# CookieGuard.exe, а не голый PowerShell. И «покажись» от значка в трее
+# и от второго запуска.
+#
+# В SourceInitialized, а не через EnsureHandle сразу: окно, созданное
+# заранее, уже не зовёт SourceInitialized, а на нём с правами
+# администратора держится приём файлов броском (Ui.ScanBox.ps1).
+$script:CgExePath = Join-Path $PSScriptRoot 'CookieGuard.exe'
+$win.Add_SourceInitialized({
+    try {
+        $hwnd = (New-Object System.Windows.Interop.WindowInteropHelper $win).Handle
+        if (Test-Path -LiteralPath $script:CgExePath) {
+            $null = [Cg.AppId]::SetWindowAppId($hwnd, 'CookieGuard.App', "`"$script:CgExePath`"", "$script:CgExePath,0", 'CookieGuard')
+        } else {
+            $null = [Cg.AppId]::SetWindowAppId($hwnd, 'CookieGuard.App', '', '', 'CookieGuard')
+        }
+        $script:CgShowListener = New-Object Cg.ShowListener $hwnd
+        $script:CgShowListener.add_Show({
+            if ($win.WindowState -eq [System.Windows.WindowState]::Minimized) { $win.WindowState = [System.Windows.WindowState]::Normal }
+            $win.Show()
+            $null = $win.Activate()
+            $win.Topmost = $true
+            $win.Topmost = $false
+        })
+    } catch { }
+})
 
 # Масштаб. Окно было мелким и тесным: шрифт 12–13 точек на экране
 # 1920×1080 читается с трудом. Всё содержимое увеличивается разом,
@@ -127,9 +176,12 @@ foreach ($n in @('ChipAdmin','ChipAudit','ChipMon','BtnScan','BtnMon','Cards','B
                  # 4.0: небо окна, ядро обзора, метка раздела, страница «Windows»
                  'NavHeadTune','NavGlow',
                  'HeroSweep','HeroSweepFill','HeroSweepLine','HeroOrbit','InspScroll',
-                 'WinPage','WinScroll','WinRail','WinChips','WinGroups','WinRing','WinApplied','WinTotal')) {
+                 'WinPage','WinScroll','WinRail','WinChips','WinGroups','WinRing','WinApplied','WinTotal',
+                 # 4.2.1: знак программы в заголовке — тот же значок, что у CookieGuard.exe
+                 'BrandIcon')) {
     $ui[$n] = $win.FindName($n)
 }
+try { $ui.BrandIcon.Source = Get-CgIconImage } catch { }
 
 # ------------------------------------------------------------
 #  Состояние приложения
@@ -255,7 +307,7 @@ $script:CgProbeGet = & $script:CgProbeSet
 $probeScript = {
     param($sync, $set, $only)
     try {
-        foreach ($m in @('Core', 'Checks', 'Hosts', 'Monitor', 'Protect', 'Network', 'Agents', 'SafeDns', 'AdBlock')) {
+        foreach ($m in @('Core', 'Checks', 'Hosts', 'Monitor', 'Protect', 'Network', 'Agents', 'SafeDns', 'AdBlock', 'Tray')) {
             . (Join-Path $sync.Root "lib\$m.ps1")
         }
         # Расширение — к коду этой версии программы (только если его ставили)
@@ -263,6 +315,8 @@ $probeScript = {
         # Списки опасных сайтов и рекламы обновляются сами (задача от
         # имени человека) — ставим её, если блокировщик есть, а задачи нет
         if (-not $only) { try { $null = Initialize-CgListsTask } catch { } }
+        # Значок в трее: задача от имени человека, при входе в Windows
+        if (-not $only) { try { $null = Initialize-CgTrayTask } catch { } }
         $out = @{}
         $q = & ([scriptblock]::Create($set))
         foreach ($k in $q.Keys) {
@@ -1052,6 +1106,9 @@ $ui.BtnDnsTest.Add_Click({
 $script:TrayIcon = $null
 function Show-CgNotify {
     param([string]$Title, [string]$Text, [string]$Level = 'WARN')
+    # Значок в трее работает — уведомление покажет он, второго значка
+    # рядом не появится
+    try { if ((Test-CgTrayRunning) -and (Add-CgTrayNote $Title $Text $Level)) { return } } catch { }
     try {
         if (-not $script:TrayIcon) {
             $script:TrayIcon = New-Object System.Windows.Forms.NotifyIcon
@@ -2473,7 +2530,7 @@ $ui.CmbLang.Add_SelectionChanged({
 $ui.BtnLangRestart.Add_Click({
     try {
         Start-Process (Join-Path $PSHOME 'powershell.exe') -WindowStyle Hidden -ArgumentList @(
-            '-STA', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$script:CgSelfPath`"")
+            '-STA', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$script:CgSelfPath`"", '-Restart')
         $win.Close()
     } catch {
         Set-Status "Не удалось перезапустить: $_"
@@ -2993,7 +3050,7 @@ $ui.BtnUpdInstall.Add_Click({
     Write-CgLog 'INFO' 'Окно перезапускается после обновления'
     try {
         Start-Process (Join-Path $PSHOME 'powershell.exe') -WindowStyle Hidden -ArgumentList @(
-            '-STA', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"{0}"' -f $script:CgSelfPath))
+            '-STA', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"{0}"' -f $script:CgSelfPath), '-Restart')
         $win.Close()
     } catch {
         Set-Status 'Обновление установлено — перезапустите программу'

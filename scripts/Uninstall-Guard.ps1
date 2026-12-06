@@ -13,7 +13,7 @@ if (-not (Test-CgAdmin)) {
 
 Write-CgHead 'Снятие постоянного сторожа'
 
-foreach ($t in @('CookieGuard Watcher', 'CookieGuard Watchdog')) {
+foreach ($t in @('CookieGuard Watcher', 'CookieGuard Watchdog', 'CookieGuard Tray')) {
     try { Stop-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue } catch { }
     try {
         Unregister-ScheduledTask -TaskName $t -Confirm:$false -ErrorAction Stop

@@ -33,6 +33,7 @@ $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $root 'lib\VtAuto.ps1')
 . (Join-Path $root 'lib\Hosts.ps1')
 . (Join-Path $root 'lib\Protect.ps1')
+. (Join-Path $root 'lib\Tray.ps1')
 
 # Один сторож на компьютер. Наблюдатель может запустить его в обход
 # планировщика, и без этой проверки иногда работали двое: каждая
@@ -52,24 +53,17 @@ Write-CgLog 'INFO' ("Сторож запущен (PID $PID, автозащита
 
 # ------------------------------------------------------------
 #  Всплывающие уведомления
+#
+#  Сторож работает от SYSTEM в нулевом сеансе: значок и уведомления
+#  отсюда на экран не попадают. С 3.1 тревоги без открытого окна так и
+#  проходили молча. Теперь сторож оставляет записку, а показывает её
+#  значок в трее того, кто вошёл (scripts\Tray.ps1).
 # ------------------------------------------------------------
-Add-Type -AssemblyName System.Windows.Forms -ErrorAction SilentlyContinue
-$script:Tray = $null
-try {
-    $script:Tray = New-Object System.Windows.Forms.NotifyIcon
-    $script:Tray.Icon = [System.Drawing.SystemIcons]::Shield
-    $ico = Join-Path $root 'CookieGuard.ico'
-    if (Test-Path -LiteralPath $ico) { try { $script:Tray.Icon = New-Object System.Drawing.Icon $ico } catch { } }
-    $script:Tray.Visible = $true
-    $script:Tray.Text = 'CookieGuard — сторож'
-} catch { }
-
 function Show-CgToast {
-    param([string]$Title, [string]$Text, [string]$Level = 'Warning')
-    if (-not $script:Tray) { return }
-    $ico = [System.Windows.Forms.ToolTipIcon]::Warning
-    if ($Level -eq 'CRIT') { $ico = [System.Windows.Forms.ToolTipIcon]::Error }
-    try { $script:Tray.ShowBalloonTip(8000, $Title, $Text, $ico) } catch { }
+    param([string]$Title, [string]$Text, [string]$Level = 'WARN')
+    $lv = 'WARN'
+    if ($Level -eq 'CRIT') { $lv = 'CRIT' } elseif ($Level -eq 'INFO') { $lv = 'INFO' }
+    $null = Add-CgTrayNote $Title $Text $lv
 }
 
 # ------------------------------------------------------------

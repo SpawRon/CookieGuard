@@ -702,11 +702,17 @@ function Get-CgListsAge {
 # папку, которую может подменить пользователь.
 $script:CgListsTask = 'CookieGuard Lists'
 
+# Без окна консоли: powershell из планировщика в Windows 11 открывал
+# окно Терминала на всё время обновления списков (Get-CgHiddenAction).
+function Get-CgListsAction {
+    if (-not (Get-Command Get-CgHiddenAction -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'Tray.ps1') }
+    Get-CgHiddenAction (Join-Path (Get-CgRoot) 'scripts\Update-Lists.ps1')
+}
+
 function Register-CgListsTask {
-    $ps = Join-Path $env:windir 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    $file = Join-Path (Get-CgRoot) 'scripts\Update-Lists.ps1'
+    $want = Get-CgListsAction
     $user = "$env:USERDOMAIN\$env:USERNAME"
-    $act = New-ScheduledTaskAction -Execute $ps -Argument ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}"' -f $file)
+    $act = New-ScheduledTaskAction -Execute $want.Execute -Argument $want.Argument
     $logon = New-ScheduledTaskTrigger -AtLogOn -User $user
     $daily = New-ScheduledTaskTrigger -Daily -At '09:00'
     $daily.Repetition = (New-ScheduledTaskTrigger -Once -At '09:00' -RepetitionInterval (New-TimeSpan -Hours 6) -RepetitionDuration (New-TimeSpan -Days 1)).Repetition
@@ -719,7 +725,14 @@ function Register-CgListsTask {
 # запускаем, чтобы списки не ждали входа в систему
 function Initialize-CgListsTask {
     if (-not (Test-Path -LiteralPath (Join-Path (Get-CgAdBlockDir) 'manifest.json'))) { return $false }
-    if (Get-ScheduledTask -TaskName $script:CgListsTask -ErrorAction SilentlyContinue) { return $true }
+    $task = Get-ScheduledTask -TaskName $script:CgListsTask -ErrorAction SilentlyContinue
+    if ($task) {
+        $want = Get-CgListsAction
+        $a = @($task.Actions)[0]
+        if ($a -and "$($a.Execute)" -ieq $want.Execute -and "$($a.Arguments)" -ieq $want.Argument) { return $true }
+        # Старая задача (с окном Терминала или из другой папки) — переставить, не запуская
+        try { Register-CgListsTask; return $true } catch { return $false }
+    }
     try {
         Register-CgListsTask
         Start-ScheduledTask -TaskName $script:CgListsTask -ErrorAction SilentlyContinue

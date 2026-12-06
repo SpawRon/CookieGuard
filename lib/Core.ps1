@@ -14,7 +14,7 @@ $script:HashCache = @{}
 # Версия программы. Та же строка стоит в scripts\Install.ps1 ($Version):
 # её видно в «Приложениях и возможностях», а эту — в окне и в отчёте
 # сторожа, по ней окно понимает, с каким сторожем говорит.
-$script:CgAppVersion = '4.2.0'
+$script:CgAppVersion = '4.2.1'
 
 # ---------- базовое ----------
 
@@ -714,15 +714,30 @@ function Test-CgNativeMessagingHost {
 # Любая добавка к строке — уже не наша задача.
 function Test-CgOwnTaskProcess {
     param([string]$Name, [string]$CommandLine, [string]$ParentName)
-    if ("$Name".ToLowerInvariant() -ne 'powershell.exe') { return $false }
+    $n = "$Name".ToLowerInvariant()
     $pn = "$ParentName".ToLowerInvariant()
-    if ($pn -notin @('svchost.exe', 'powershell.exe')) { return $false }
     $ps = [regex]::Escape((Join-Path $env:windir 'System32\WindowsPowerShell\v1.0\powershell.exe'))
     # С 3.1 сценарии лежат в scripts\. Здесь путь оставался прежним, и
     # собственный наблюдатель приходил «подозрительным PowerShell».
     $dir = [regex]::Escape((Join-Path (Get-CgRoot) 'scripts'))
-    $re = '(?i)^"?{0}"?\s+-NoProfile\s+-ExecutionPolicy\s+Bypass\s+-WindowStyle\s+Hidden\s+-File\s+"{1}\\(Watchdog|Guard-Service|Clean-DirAudit|Update-Lists|Vt-Worker)\.ps1"(\s+-AutoNeutralize|\s+-Quiet)?\s*$' -f $ps, $dir
+    # Значок в трее и обновление списков запускаются через conhost
+    # --headless, чтобы в Windows 11 не висело окно Терминала
+    # (Get-CgHiddenAction в lib\Tray.ps1). conhost снимает кавычки с
+    # путей без пробелов, поэтому у powershell они необязательны.
+    if ($n -eq 'conhost.exe') {
+        if ($pn -notin @('svchost.exe', 'powershell.exe')) { return $false }
+        $ch = [regex]::Escape((Join-Path $env:windir 'System32\conhost.exe'))
+        $re = '(?i)^"?{0}"?\s+--headless\s+"{1}"\s+-NoProfile\s+-ExecutionPolicy\s+Bypass\s+-WindowStyle\s+Hidden\s+-File\s+"{2}\\(Tray|Update-Lists)\.ps1"\s*$' -f $ch, $ps, $dir
+        if ("$CommandLine" -notmatch $re) { return $false }
+        # powershell поднимает conhost только для перезапуска значка после обновления
+        return ($pn -eq 'svchost.exe' -or $matches[1] -eq 'Tray')
+    }
+    if ($n -ne 'powershell.exe') { return $false }
+    if ($pn -notin @('svchost.exe', 'powershell.exe', 'conhost.exe')) { return $false }
+    $re = '(?i)^"?{0}"?\s+-NoProfile\s+-ExecutionPolicy\s+Bypass\s+-WindowStyle\s+Hidden\s+-File\s+"?{1}\\(Watchdog|Guard-Service|Clean-DirAudit|Update-Lists|Vt-Worker|Tray)\.ps1"?(\s+-AutoNeutralize|\s+-Quiet)?\s*$' -f $ps, $dir
     if ("$CommandLine" -notmatch $re) { return $false }
+    # Под conhost — только значок и списки
+    if ($pn -eq 'conhost.exe') { return ($matches[1] -in @('Tray', 'Update-Lists')) }
     # Задачи запускает планировщик (svchost); сторож сам — только уборку
     # и рабочего автопроверки VirusTotal (scripts\Vt-Worker.ps1)
     return ($pn -eq 'svchost.exe' -or $matches[1] -in @('Clean-DirAudit', 'Vt-Worker'))

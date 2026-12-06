@@ -47,7 +47,7 @@ try {
 
 # ---- 3. закрыть работающие окна ----
 foreach ($p in (Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue)) {
-    if ("$($p.CommandLine)" -match 'CookieGuard\.ps1|Guard-Service\.ps1') {
+    if ("$($p.CommandLine)" -match 'CookieGuard\.ps1|Guard-Service\.ps1|scripts\\Tray\.ps1') {
         try { Stop-Process -Id $p.ProcessId -Force } catch { }
     }
 }

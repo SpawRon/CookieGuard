@@ -58,6 +58,12 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -File tests\VtTargets.Tests.ps1
           if ($LASTEXITCODE) { exit 1 }
 
+      - name: Tray gets the guard's alerts, tasks start without a window
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File tests\Tray.Tests.ps1
+          if ($LASTEXITCODE) { exit 1 }
+
       - name: Launcher compiles
         shell: powershell
         run: |

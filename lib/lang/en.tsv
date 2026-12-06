@@ -2461,3 +2461,15 @@ VirusTotal: {0} из {1} антивирусов отмечают — {2}	VirusTo
 Файл был неизвестен VirusTotal и отправлен на проверку целиком.	VirusTotal did not know the file, so it was uploaded whole for scanning.
 Опасен не посредник (интерпретатор Windows), а то, что он исполнял. Завершите цепочку и отправьте файл в карантин.	The danger is not the go-between (a Windows interpreter) but what it ran. End the chain and quarantine the file.
 Один-четыре детекта из семидесяти часто бывают ложными, особенно у самодельных программ. Посмотрите отчёт.	One to four detections out of seventy are often false, especially for home-made programs. Look at the report.
+Открыть CookieGuard	Open CookieGuard
+Убрать значок до следующего входа	Hide the icon until next sign-in
+Защита работает	Protection is on
+Сторож не отвечает	The guard is not responding
+Сторож не установлен	The guard is not installed
+Сторож не отвечает. Откройте окно — оно покажет, что случилось, и поднимет его.	The guard is not responding. Open the window: it shows what happened and starts the guard again.
+И ещё {0} — в окне программы.	{0} more in the app window.
+CookieGuard обезвредил угрозу	CookieGuard neutralised a threat
+Аудит доступа к cookie выключили. Поднимаю обратно.	Cookie access auditing was turned off. Turning it back on.
+Защиту в реальном времени выключили, и другого антивируса нет. Разберитесь немедленно.	Real-time protection was turned off and there is no other antivirus. Deal with it now.
+Было выключено и включено обратно: {0}	Was turned off and turned back on: {0}
+это сам CookieGuard: значок в трее и уведомления сторожа	this is CookieGuard itself: the tray icon and guard notifications
