@@ -18,6 +18,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
 . (Join-Path $PSScriptRoot 'lib\Network.ps1')
 . (Join-Path $PSScriptRoot 'lib\AppData.ps1')
 . (Join-Path $PSScriptRoot 'lib\VirusTotal.ps1')
+. (Join-Path $PSScriptRoot 'lib\VtAuto.ps1')
 . (Join-Path $PSScriptRoot 'lib\Baseline.ps1')
 . (Join-Path $PSScriptRoot 'lib\Actions.ps1')
 . (Join-Path $PSScriptRoot 'lib\Trust.ps1')
@@ -86,7 +87,7 @@ foreach ($n in @('ChipAdmin','ChipAudit','ChipMon','BtnScan','BtnMon','Cards','B
                  'AutoStats','GridAuto','BtnLogRefresh','BtnLogFolder','LogBox','BtnExplorer','BtnWeb','BtnVT',
                  'BtnAsk','BtnCopy','DetailBox','StatusText','Progress',
                  'BtnRunRefresh','BtnProcAudit','ChkRunOnlyBad','RunStats','GridRun',
-                 'BtnVtKey','BtnVtScan','BtnVtSite','VtStats',
+                 'BtnVtKey','BtnVtScan','BtnVtSite','VtStats','ChkVtAuto','ChkVtUpload','VtAutoState','VtUploadState',
                  'BtnBaseNew','BtnBaseDiff','BaseStats','BtnProcAudit2','BtnHelp',
                  'BtnKill','BtnQuar','BtnNeutr',
                  'BtnQuarRefresh','BtnQuarRestore','BtnQuarDelete','BtnQuarFolder','QuarStats','GridQuar',
@@ -558,6 +559,12 @@ function Show-Detail {
     $ui.InspKind.Foreground = $m[1]
 
     $ui.DetailBox.Text = (T ("$($Item.Detail)".Trim()))
+    # Что по этой тревоге проверяет VirusTotal и почему не сам системный
+    # файл — сразу, без нажатия кнопки (lib\VtAuto.ps1)
+    try {
+        $vb = Format-CgVtEventBlock $Item
+        if ($vb) { $ui.DetailBox.Text = $ui.DetailBox.Text + "`n`n" + (T $vb) }
+    } catch { }
     Show-CgDetailPanel $true
 
     # Кнопка, которая ничего не сделает, хуже отсутствующей:
@@ -758,7 +765,18 @@ $ui.BtnWeb.Add_Click({
 $ui.BtnVT.Add_Click({
     if (-not $app.Selected) { return }
     $h = ''
-    if ($app.Selected.PSObject.Properties['Hash']) { $h = [string]$app.Selected.Hash }
+    # У тревоги автопроверка уже знает, что проверять: сценарий, а не
+    # powershell.exe, который его исполнял. Ручная проверка — по нему же.
+    $vtFile = ''
+    if ($app.Selected.PSObject.Properties['VtTargets']) {
+        $vtFile = "$(@($app.Selected.VtTargets | Where-Object { $_.Kind -eq 'file' -and $_.Found -and (Test-Path -LiteralPath $_.Value -PathType Leaf) } | Select-Object -First 1).Value)"
+    }
+    if ($vtFile) {
+        Set-Busy $true 'Считаю SHA256...'
+        $h = Get-CgHash $vtFile
+        Set-Busy $false
+    }
+    if (-not $h -and $app.Selected.PSObject.Properties['Hash']) { $h = [string]$app.Selected.Hash }
     if (-not $h) {
         $p = Get-SelPath
         if ($p -and (Test-Path -LiteralPath $p)) {
@@ -1205,6 +1223,8 @@ $monScript = {
         . (Join-Path $sync.Root 'lib\Hosts.ps1')
         . (Join-Path $sync.Root 'lib\Monitor.ps1')
         . (Join-Path $sync.Root 'lib\Protect.ps1')
+        . (Join-Path $sync.Root 'lib\VirusTotal.ps1')
+        . (Join-Path $sync.Root 'lib\VtAuto.ps1')
         $state = $null
         $tail = $null
         $cnt = [PSCustomObject]@{ Crit = 0; Warn = 0; Note = 0; Ok = 0; Events = 0 }
@@ -1233,6 +1253,14 @@ $monScript = {
                     foreach ($e in (Invoke-CgMonitorPoll $state -Source 'window')) {
                         $cnt.Events++
                         switch ($e.Severity) { 'CRIT' { $cnt.Crit++ } 'WARN' { $cnt.Warn++ } 'NOTE' { $cnt.Note++ } default { $cnt.Ok++ } }
+                        $sync.Queue.Enqueue($e)
+                    }
+                    # Сторожа нет — автопроверку VirusTotal ведёт окно: поднять
+                    # рабочего и забрать его тревоги (сети здесь нет)
+                    foreach ($e in @(Invoke-CgVtTick $state)) {
+                        Write-CgEventRecord $e 'window'
+                        $cnt.Events++
+                        switch ($e.Severity) { 'CRIT' { $cnt.Crit++ } 'WARN' { $cnt.Warn++ } default { $cnt.Note++ } }
                         $sync.Queue.Enqueue($e)
                     }
                     $sync.Counters = $cnt
@@ -1948,11 +1976,12 @@ $ui.BtnVtKey.Add_Click({
     $cur = Get-CgVtKey
     $k = Show-CgPrompt -Title 'Ключ VirusTotal' `
         -Text 'Вставьте API key из профиля на virustotal.com.' `
-        -Hint 'Ключ остаётся на этом компьютере. Наружу уходят только отпечатки файлов, сами файлы — никогда.' `
+        -Hint 'Ключ остаётся на этом компьютере. С ним сторож сам проверяет то, на что поднял тревогу; отправку неизвестных программ целиком можно выключить в параметрах.' `
         -Default $cur
     if ($null -eq $k -or -not "$k".Trim()) { Set-Status 'Ключ не изменён'; return }
     Set-CgVtKey "$k"
     Update-VtStats
+    Update-CgVtAutoStates
     Set-Status 'Ключ сохранён. Теперь можно нажать «Проверить через VirusTotal».'
 })
 
@@ -2351,6 +2380,8 @@ $tips = @{
     BtnVtSite      = 'Открыть страницу, где берут бесплатный ключ VirusTotal.'
     BtnGuardOn     = 'Постоянная защита: сторож стартует вместе с Windows, работает в фоне и перезапускается, если его завершат.'
     BtnGuardOff    = 'Снять постоянную защиту. Наблюдение останется только при открытом окне.'
+    ChkVtAuto      = 'Сторож сам спрашивает VirusTotal о том, из-за чего поднял тревогу: о сценарии, библиотеке или адресе, а не о системном файле, который их исполнял. Без ключа ничего не уходит.'
+    ChkVtUpload    = 'Программу или сценарий из тревоги, которых VirusTotal ещё не видел, отправить на проверку целиком. Документы, базы браузера, архивы и сценарии с ключами внутри не уходят никогда.'
     ChkAutoNeutr   = 'Сторож сам отправит в карантин файл, который VirusTotal уже знает как вредоносный (5 и более детектов). Остальное — только с вашего подтверждения.'
     BtnReports     = 'Открыть папку с сохранёнными отчётами проверок.'
     BtnEvidence    = 'Открыть папку с уликами по каждой тревоге (JSON с путями, PID, хешами).'
@@ -2912,6 +2943,14 @@ $ui.BtnUpdInstall.Add_Click({
         }
         $u = $latest
     }
+    # Последний выпуск старше установленной копии: «обновление» было
+    # бы откатом. Такую копию ставили не кнопкой — её и не трогаем.
+    if ($u.Version -and (Test-CgNewerVersion $script:CgAppVersion $u.Version)) {
+        $null = Show-CgDialog -Title 'Установлена версия новее последнего выпуска' `
+            -Text ((T 'Здесь стоит {0}, а последний выпуск на GitHub — {1}. Откатывать программу кнопкой «Обновить» не будем.') -f $script:CgAppVersion, $u.Version) `
+            -Subject "$script:CgRepoOwner/$script:CgRepoName" -Kind 'info'
+        return
+    }
     $same = ((Get-CgInstalledCommit) -eq $u.Sha)
 
     $when = ''
@@ -3107,6 +3146,45 @@ $ui.ChkAutoNeutr.Add_Click({
     Write-CgLog 'INFO' ("Авто-карантин: " + $(if ($on) { 'включён' } else { 'выключен' }))
 })
 
+# Автопроверка тревог через VirusTotal и отправка неизвестных файлов
+# (lib\VtAuto.ps1). Обе читает сторож — пишутся в общие настройки.
+function Update-CgVtAutoStates {
+    $s = Get-CgSettings
+    $auto = -not ($s.PSObject.Properties['VtAuto'] -and -not [bool]$s.VtAuto)
+    $up = -not ($s.PSObject.Properties['VtUpload'] -and -not [bool]$s.VtUpload)
+    $script:CgVtToggleInit = $true
+    $ui.ChkVtAuto.IsChecked = $auto
+    $ui.ChkVtUpload.IsChecked = $up
+    $script:CgVtToggleInit = $false
+    $hasKey = [bool](Get-CgVtKey)
+    if (-not $auto) { $ui.VtAutoState.Text = (T 'выключена') }
+    elseif (-not $hasKey) { $ui.VtAutoState.Text = (T 'включена · нужен бесплатный ключ VirusTotal') }
+    else { $ui.VtAutoState.Text = (T 'включена') }
+    $n = 0
+    try { $n = (Read-CgVtAutoState).Uploads.Count } catch { }
+    if (-not $up) { $ui.VtUploadState.Text = (T 'выключена · уходит только отпечаток') }
+    else { $ui.VtUploadState.Text = ((T 'включена · отправлено файлов: {0}') -f $n) }
+}
+
+function Set-CgVtToggle {
+    param([string]$Name, [System.Windows.Controls.CheckBox]$Box, [string]$What)
+    if ($script:CgVtToggleInit) { return }
+    $on = [bool]$Box.IsChecked
+    if (-not (Set-CgSetting $Name $on)) {
+        $Box.IsChecked = (-not $on)
+        if (-not (Confirm-CgDialog -Title 'Нужны права администратора' `
+                    -Text 'Этот выбор читает сторож, и записать его можно только с правами администратора. Windows покажет окно UAC.' `
+                    -Kind 'question' -Yes 'Записать')) { return }
+        $ok = Invoke-AuditScript 'Set-Option.ps1' $What @('-Name', $Name, '-Value', $(if ($on) { 'on' } else { 'off' }))
+        if (-not $ok) { return }
+    }
+    Update-CgVtAutoStates
+    Write-CgLog 'INFO' ("{0}: {1}" -f $Name, $on)
+}
+$script:CgVtToggleInit = $false
+$ui.ChkVtAuto.Add_Click({ Set-CgVtToggle 'VtAuto' $ui.ChkVtAuto 'Автопроверка тревог' })
+$ui.ChkVtUpload.Add_Click({ Set-CgVtToggle 'VtUpload' $ui.ChkVtUpload 'Отправка неизвестных файлов' })
+
 # Масштаб окна
 $ui.CmbScale.Add_SelectionChanged({
     $it = $ui.CmbScale.SelectedItem
@@ -3286,6 +3364,9 @@ function Invoke-CgLateInit {
         if (Restart-CgGuard) { Write-CgLog 'INFO' 'Сторож работал на старой версии — перезапущен из окна' }
     }
     $ui.ChkAutoNeutr.IsChecked = [bool](Get-CgSettings).AutoNeutralize
+    # Ключ, заданный прежней версией, сторож (SYSTEM) не видел
+    try { Repair-CgVtKeyAcl } catch { }
+    Update-CgVtAutoStates
     # Прошлые события — из летописи на диске: список не начинается с
     # пустоты после перезапуска, перезагрузки или обновления
     try {

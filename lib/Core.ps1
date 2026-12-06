@@ -14,7 +14,7 @@ $script:HashCache = @{}
 # Версия программы. Та же строка стоит в scripts\Install.ps1 ($Version):
 # её видно в «Приложениях и возможностях», а эту — в окне и в отчёте
 # сторожа, по ней окно понимает, с каким сторожем говорит.
-$script:CgAppVersion = '4.1.3'
+$script:CgAppVersion = '4.2.0'
 
 # ---------- базовое ----------
 
@@ -142,7 +142,9 @@ function Write-CgLog {
 function Get-CgSettingsPath { Join-Path (Get-CgDir 'state') 'settings.json' }
 
 function Get-CgSettings {
-    $s = [ordered]@{ AutoProtect = $false; AutoNeutralize = $false; MonitorOn = $true }
+    # VtAuto, VtUpload — автопроверка тревог через VirusTotal и отправка
+    # неизвестных программ целиком (lib\VtAuto.ps1). Без ключа обе молчат.
+    $s = [ordered]@{ AutoProtect = $false; AutoNeutralize = $false; MonitorOn = $true; VtAuto = $true; VtUpload = $true }
     $p = Get-CgSettingsPath
     $have = $false
     if (Test-Path -LiteralPath $p) {
@@ -719,10 +721,11 @@ function Test-CgOwnTaskProcess {
     # С 3.1 сценарии лежат в scripts\. Здесь путь оставался прежним, и
     # собственный наблюдатель приходил «подозрительным PowerShell».
     $dir = [regex]::Escape((Join-Path (Get-CgRoot) 'scripts'))
-    $re = '(?i)^"?{0}"?\s+-NoProfile\s+-ExecutionPolicy\s+Bypass\s+-WindowStyle\s+Hidden\s+-File\s+"{1}\\(Watchdog|Guard-Service|Clean-DirAudit|Update-Lists)\.ps1"(\s+-AutoNeutralize|\s+-Quiet)?\s*$' -f $ps, $dir
+    $re = '(?i)^"?{0}"?\s+-NoProfile\s+-ExecutionPolicy\s+Bypass\s+-WindowStyle\s+Hidden\s+-File\s+"{1}\\(Watchdog|Guard-Service|Clean-DirAudit|Update-Lists|Vt-Worker)\.ps1"(\s+-AutoNeutralize|\s+-Quiet)?\s*$' -f $ps, $dir
     if ("$CommandLine" -notmatch $re) { return $false }
     # Задачи запускает планировщик (svchost); сторож сам — только уборку
-    return ($pn -eq 'svchost.exe' -or $matches[1] -eq 'Clean-DirAudit')
+    # и рабочего автопроверки VirusTotal (scripts\Vt-Worker.ps1)
+    return ($pn -eq 'svchost.exe' -or $matches[1] -in @('Clean-DirAudit', 'Vt-Worker'))
 }
 
 # Своё хранилище cookie программы на Chromium/Electron (Discord, VS Code,

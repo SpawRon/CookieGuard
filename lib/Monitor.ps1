@@ -214,6 +214,8 @@ function New-CgEvent {
         Process = $Process; Path = $Path; ProcId = $ProcId; Hash = $Hash
         Query = $(if ($Process) { $Process } else { $Title })
         ParentPath = $pp; ParentName = $pn; Ancestors = $anc
+        # Номер события: по нему окно находит итог автопроверки VirusTotal
+        EvId = [guid]::NewGuid().ToString('N').Substring(0, 12)
     }
 }
 
@@ -954,7 +956,9 @@ function Invoke-CgNetPoll {
             ) -join "`n"
             if ($s.Severity -eq 'CRIT') { $title = 'ТЕНЕВОЙ ПУТЬ: {0} после чтения cookie соединился с {1}' -f $s.Name, $dest }
             else { $title = '{0} ({1}) выходит в сеть: {2}' -f $s.Name, $s.Reason, $dest }
-            $out += New-CgEvent $s.Severity 'Сеть' $title $detail $s.Name $s.Path $procId
+            $ev = New-CgEvent $s.Severity 'Сеть' $title $detail $s.Name $s.Path $procId
+            Add-Member -InputObject $ev -NotePropertyName Remote -NotePropertyValue $dest -Force
+            $out += $ev
             continue
         }
 
@@ -1011,7 +1015,9 @@ function Invoke-CgNetPoll {
             'Ваш Telegram, Discord и браузер сюда не попадают. Если программа ваша (неофициальный клиент, бот, прокси) — пометьте её доверенной, и тревога больше не повторится.'
         ) -join "`n"
         if ($sev -ne 'NOTE') { $null = Save-CgEvidence 'net' ([PSCustomObject]@{ Time = (Get-Date).ToString('o'); ProcId = $procId; Path = $pinfo.Path; Remote = "${ip}:$port"; Host = $hit; Signature = $sig }) }
-        $out += New-CgEvent $sev 'Сеть' ('{0} соединяется с {1}' -f $pinfo.Name, $hit) $detail $pinfo.Name $pinfo.Path $procId
+        $ev = New-CgEvent $sev 'Сеть' ('{0} соединяется с {1}' -f $pinfo.Name, $hit) $detail $pinfo.Name $pinfo.Path $procId
+        Add-Member -InputObject $ev -NotePropertyName Remote -NotePropertyValue $hit -Force
+        $out += $ev
     }
     # номера процессов Windows раздаёт повторно: кеш — только для живых
     foreach ($k in @($State.NetProcs.Keys)) { if (-not $alive.ContainsKey([int]$k)) { $State.NetProcs.Remove($k) } }
@@ -1067,7 +1073,14 @@ function Write-CgEventRecord {
         proc = $E.Process; path = $E.Path; pid = $E.ProcId; hash = $E.Hash
         ppath = $E.ParentPath; pname = $E.ParentName; src = $Source
     }
-    try { $null = Add-CgLine (Get-CgEventLogPath) (ConvertTo-Json -InputObject $o -Compress -Depth 3) } catch { }
+    # Что проверяет VirusTotal по этой тревоге и почему (lib\VtAuto.ps1)
+    if ($E.PSObject.Properties['EvId'] -and $E.EvId) { $o.id = "$($E.EvId)" }
+    if ($E.PSObject.Properties['Ref'] -and $E.Ref) { $o.ref = "$($E.Ref)" }
+    if ($E.PSObject.Properties['VtTargets'] -and @($E.VtTargets).Count) {
+        $o.vt = @(foreach ($t in @($E.VtTargets)) { [ordered]@{ k = $t.Kind; v = $t.Value; r = $t.Role; w = $t.Why; c = $t.Chain; f = [bool]$t.Found } })
+    }
+    if ($E.PSObject.Properties['VtNotes'] -and @($E.VtNotes).Count) { $o.vtn = @($E.VtNotes) }
+    try { $null = Add-CgLine (Get-CgEventLogPath) (ConvertTo-Json -InputObject $o -Compress -Depth 4) } catch { }
 }
 
 function ConvertFrom-CgEventRecord {
@@ -1076,6 +1089,8 @@ function ConvertFrom-CgEventRecord {
     $t = Get-Date
     try { $t = [datetime]::Parse("$($j.t)", [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind).ToLocalTime() } catch { }
     $sev = "$($j.sev)"
+    $vt = @(foreach ($x in @($j.vt)) { if ($x) { [PSCustomObject]@{ Kind = "$($x.k)"; Value = "$($x.v)"; Role = "$($x.r)"; Why = "$($x.w)"; Chain = "$($x.c)"; Found = [bool]$x.f; ProcId = 0 } } })
+    $vtn = @(foreach ($x in @($j.vtn)) { if ($x) { "$x" } })
     return [PSCustomObject]@{
         Time = $t
         TimeText = $(if ($t.Date -eq (Get-Date).Date) { $t.ToString('HH:mm:ss') } else { $t.ToString('dd.MM HH:mm') })
@@ -1085,6 +1100,7 @@ function ConvertFrom-CgEventRecord {
         Process = "$($j.proc)"; Path = "$($j.path)"; ProcId = [int]$j.pid; Hash = "$($j.hash)"
         Query = $(if ($j.proc) { "$($j.proc)" } else { "$($j.title)" })
         ParentPath = "$($j.ppath)"; ParentName = "$($j.pname)"; Ancestors = @()
+        EvId = "$($j.id)"; Ref = "$($j.ref)"; VtTargets = $vt; VtNotes = $vtn
     }
 }
 
@@ -1293,6 +1309,11 @@ function Invoke-CgMonitorPoll {
             default { $State.Counters.Ok++ }
         }
         if ($State.Persist) {
+            # Что проверять через VirusTotal и почему — до записи в летопись,
+            # чтобы окно показало это рядом с тревогой. Очередь — только с ключом.
+            if ($r.Severity -in @('CRIT', 'WARN') -and (Get-Command Add-CgVtEventTargets -ErrorAction SilentlyContinue)) {
+                try { Add-CgVtEventTargets $r } catch { }
+            }
             if ($r.Severity -ne 'OK') { Write-CgEventRecord $r $Source }
             if ($r.Severity -in @('CRIT', 'WARN')) {
                 Write-CgLog $r.Severity ("{0} :: {1} :: {2}" -f $r.Kind, $r.Title, $r.Path)

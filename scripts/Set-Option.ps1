@@ -12,7 +12,7 @@
 
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('AutoNeutralize')][string]$Name,
+    [Parameter(Mandatory)][ValidateSet('AutoNeutralize', 'VtAuto', 'VtUpload')][string]$Name,
     [Parameter(Mandatory)][ValidateSet('on', 'off')][string]$Value
 )
 
@@ -32,7 +32,8 @@ if (-not (Set-CgSetting $Name $on)) {
 }
 Write-CgLog 'INFO' ("Настройка {0} = {1} (из окна без прав, через UAC)" -f $Name, $on)
 
-# Сторож читает выбор при запуске — перезапускаем, если он работает
-if (Test-CgGuardAlive) { $null = Restart-CgGuard }
+# Авто-карантин сторож читает при запуске — перезапускаем, если он
+# работает. VtAuto и VtUpload рабочий VirusTotal читает на каждом шаге.
+if ($Name -eq 'AutoNeutralize' -and (Test-CgGuardAlive)) { $null = Restart-CgGuard }
 Write-Host "$Name = $on"
 exit 0

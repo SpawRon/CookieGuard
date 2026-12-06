@@ -2369,3 +2369,95 @@ Windows без лишнего	Windows without the extras
 скрытое окно (-WindowStyle Hidden)	hidden window (-WindowStyle Hidden)
 без профиля и без вопросов — так PowerShell запускают программы-помощники	no profile, no prompts: this is how helper programs start PowerShell
 внутри расшифровывается и исполняется ещё один слой	inside, another layer is decoded and executed
+Установлена версия новее последнего выпуска	The installed version is newer than the latest release
+Здесь стоит {0}, а последний выпуск на GitHub — {1}. Откатывать программу кнопкой «Обновить» не будем.	This copy is {0}, and the latest release on GitHub is {1}. The Update button will not roll the program back.
+#
+# ---- VtAuto.ps1 (автопроверка тревог через VirusTotal) ----
+Автопроверка тревог	Automatic alert checks
+При тревоге сторож сам спрашивает VirusTotal о сценарии или библиотеке, а не о системном файле, который их исполнял.	On an alert the guard asks VirusTotal about the script or library itself, not about the system file that ran it.
+Отправлять неизвестные файлы	Upload unknown files
+Программы и сценарии из тревог, которых VirusTotal ещё не видел, уходят на проверку целиком. Документы, базы браузера и архивы — никогда.	Programs and scripts from alerts that VirusTotal has never seen are uploaded whole for scanning. Documents, browser databases and archives — never.
+Что 70 антивирусов говорят о файлах на диске. Проверка вручную отправляет только отпечаток.	What 70 antivirus engines say about files on disk. A manual check sends only the hash.
+включена · нужен бесплатный ключ VirusTotal	on · needs a free VirusTotal key
+включена · отправлено файлов: {0}	on · files uploaded: {0}
+выключена · уходит только отпечаток	off · only the hash is sent
+Этот выбор читает сторож, и записать его можно только с правами администратора. Windows покажет окно UAC.	The guard reads this choice, and it can only be saved with administrator rights. Windows will show a UAC prompt.
+Отправка неизвестных файлов	Uploading unknown files
+Ключ остаётся на этом компьютере. С ним сторож сам проверяет то, на что поднял тревогу; отправку неизвестных программ целиком можно выключить в параметрах.	The key stays on this computer. With it the guard checks what it raised an alert about by itself; uploading unknown programs whole can be turned off in Settings.
+Сторож сам спрашивает VirusTotal о том, из-за чего поднял тревогу: о сценарии, библиотеке или адресе, а не о системном файле, который их исполнял. Без ключа ничего не уходит.	The guard asks VirusTotal about what caused the alert: the script, library or address, not the system file that ran it. Without a key nothing is sent.
+Программу или сценарий из тревоги, которых VirusTotal ещё не видел, отправить на проверку целиком. Документы, базы браузера, архивы и сценарии с ключами внутри не уходят никогда.	Upload a program or script from an alert that VirusTotal has never seen, whole. Documents, browser databases, archives and scripts with keys inside are never sent.
+{0} — системный файл Windows: проверять его бесполезно, опасен не файл, а то, что он исполняет.	{0} is a Windows system file: checking it is pointless, the danger is not the file but what it runs.
+{0} — подписанный интерпретатор ({1}): проверять сам файл бесполезно, опасен не он, а то, что он исполняет.	{0} is a signed interpreter ({1}): checking the file itself is pointless, the danger is what it runs.
+{0} — интерпретатор: проверять сам файл бесполезно, опасен не он, а то, что он исполняет.	{0} is an interpreter: checking the file itself is pointless, the danger is what it runs.
+{0} — подписан ({1}): сам файл чистый, поэтому смотрим, кто его запустил.	{0} is signed ({1}): the file itself is clean, so we look at who started it.
+{0}: путь к файлу не виден — проверить сам файл нельзя.	{0}: the file path is not visible — the file itself cannot be checked.
+{0}: файла {1} уже нет на диске — проверить его нельзя.	{0}: the file {1} is no longer on disk — it cannot be checked.
+Команда {0} встроенная, без файла: её оценили здесь, по тексту. Сам текст наружу не уходит.	The {0} command is inline, with no file: it was judged here, by its text. The text itself is not sent anywhere.
+{0}: это модуль Python, а не файл — проверить его через VirusTotal нельзя.	{0} is a Python module, not a file — it cannot be checked on VirusTotal.
+{0} — ваши данные (профиль браузера или документ): такие файлы не проверяем и не отправляем.	{0} is your data (a browser profile or a document): such files are neither checked nor sent.
+{0} — системный или подписанный файл ({1}): проверять его незачем.	{0} is a system or signed file ({1}): no need to check it.
+Запустил {0} — подписанная программа ({1}): дальше цепочку не проверяем.	Started by {0}, a signed program ({1}): the chain is not followed further.
+{0} — настоящий сервис, им пользуются и честные программы: VirusTotal о нём ничего не скажет. Проверяем программу.	{0} is a real service that honest programs use too: VirusTotal will say nothing useful about it. We check the program instead.
+Копия базы cookie — это ваши данные: её не проверяем и не отправляем. Кто её сделал, обход копий не видит — смотрите тревоги о доступе рядом по времени.	The cookie database copy is your data: it is neither checked nor sent. The copy sweep cannot see who made it — look at access alerts around the same time.
+Проверять через VirusTotal нечего: файла или адреса, который можно было бы проверить, у этой тревоги нет.	Nothing to check on VirusTotal: this alert has no file or address that could be checked.
+{0} — сама программа, и она не подписана: её файл и проверяем.	{0} is the program itself, and it is unsigned: its file is what we check.
+{0} — сама программа; подпись ({1}) не из тех, которым мы верим заранее, поэтому проверяем файл.	{0} is the program itself; its signature ({1}) is not one we trust in advance, so we check the file.
+{0} — сценарий, который исполнял {1}: проверяем его, а не {1}.	{0} is the script {1} was running: we check it, not {1}.
+{0} — библиотека, которую загрузил {1}: проверяем её, а не {1}.	{0} is the library {1} loaded: we check it, not {1}.
+{0} — файл, который запускал {1}: проверяем его, а не {1}.	{0} is the file {1} was launching: we check it, not {1}.
+{0} — упомянут в команде {1}.	{0} is named in the {1} command.
+{0} — его исполнял {1}, но файл не найден (рабочая папка процесса неизвестна).	{0} was run by {1}, but the file was not found (the process working folder is unknown).
+{0} — его исполнял {1}, но по этому пути файла уже нет.	{0} was run by {1}, but the file is no longer at that path.
+{0} — его исполнял {1}, но в рабочей папке процесса такого файла нет.	{0} was run by {1}, but there is no such file in the process working folder.
+{0} — неподписанная программа, которая запустила {1}.	{0} is the unsigned program that started {1}.
+{0} — сценарий, который исполнял {1}; это он запустил {2}.	{0} is the script {1} was running; it is what started {2}.
+{0} — адрес из команды {1}.	{0} is an address from the {1} command.
+{0} — адрес из скрытой (Base64) команды {1}.	{0} is an address from the hidden (Base64) {1} command.
+{0} — домен адреса из команды {1}: в самом адресе токен или подпись, поэтому VirusTotal получает только домен.	{0} is the domain of an address from the {1} command: the address itself carries a token or signature, so VirusTotal gets only the domain.
+{0} — чужая библиотека внутри браузера {1}: браузер подписан, проверяем библиотеку.	{0} is a foreign library inside the browser {1}: the browser is signed, so we check the library.
+{0} — адрес, с которым соединялась {1}.	{0} is the address {1} connected to.
+{0} (его исполнял {1})	{0} (run by {1})
+{0} (его запускал {1}) → {2}	{0} (run by {1}) → {2}
+браузер	browser
+отправка файлов выключена в параметрах	file upload is turned off in Settings
+файла нет на диске	the file is not on disk
+это данные браузера или документ — их не отправляем никогда	this is browser data or a document — never sent
+такие файлы не отправляем: это не программа и не сценарий	such files are not sent: not a program or a script
+пустой файл	empty file
+файл больше 32 МБ	the file is larger than 32 MB
+это файл самого CookieGuard	this is a CookieGuard file
+в сценарии, похоже, есть ключ или пароль — сам не отправляю	the script seems to contain a key or password — not sending it automatically
+это программа-родитель, а тревога не критическая — проверяю только по хешу, сам файл не отправляю	this is the parent program and the alert is not critical — checking by hash only, the file itself is not sent
+похоже на ваш проект (рядом .git) — сам файл не отправляю	looks like your own project (.git nearby) — the file itself is not sent
+в адресе токен или подпись — сам адрес не отправляю	the address carries a token or signature — the address itself is not sent
+файл исчез с диска	the file disappeared from disk
+VirusTotal ещё проверяет — откройте отчёт позже	VirusTotal is still scanning — open the report later
+неизвестный вид цели	unknown target kind
+--- VirusTotal: что проверяем и почему ---	--- VirusTotal: what we check and why ---
+Проверяем: {0}	Checking: {0}
+Почему: {0}	Why: {0}
+VirusTotal этот файл не знает	VirusTotal does not know this file
+VirusTotal этот адрес не знает	VirusTotal does not know this address
+вредоносным считают {0} из {1} ({2})	{0} of {1} flag it as malicious ({2})
+вредоносным считают {0} из {1}	{0} of {1} flag it as malicious
+подозрительным считают {0} из {1}	{0} of {1} flag it as suspicious
+чисто: {0} антивирусов ничего не нашли	clean: {0} engines found nothing
+VirusTotal не знал файл — он отправлен на проверку, ждём ответа	VirusTotal did not know the file — it was uploaded, waiting for the result
+в очереди на проверку	queued for checking
+проверка не удалась: {0}	check failed: {0}
+не проверено: {0}	not checked: {0}
+не проверено: файл не найден	not checked: file not found
+не проверено: нет ключа VirusTotal	not checked: no VirusTotal key
+не проверено: автопроверка выключена	not checked: automatic checks are off
+ещё не проверено	not checked yet
+Бесплатный ключ VirusTotal включит автоматическую проверку: Параметры → VirusTotal.	A free VirusTotal key turns on automatic checks: Settings → VirusTotal.
+Чистый вердикт не отменяет тревогу: она поднята за поведение, а не за файл.	A clean verdict does not cancel the alert: it was raised for behaviour, not for the file.
+Всё, что проверили, VirusTotal считает чистым — это успокаивает.	Everything checked is clean on VirusTotal — that is reassuring.
+VirusTotal: вредоносным считают {0} из {1} — {2}	VirusTotal: {0} of {1} flag it as malicious — {2}
+VirusTotal: {0} из {1} антивирусов отмечают — {2}	VirusTotal: {0} of {1} engines flag it — {2}
+Что проверяли: {0}	What was checked: {0}
+Почему именно это: {0}	Why this: {0}
+К тревоге: {0}	For the alert: {0}
+Файл был неизвестен VirusTotal и отправлен на проверку целиком.	VirusTotal did not know the file, so it was uploaded whole for scanning.
+Опасен не посредник (интерпретатор Windows), а то, что он исполнял. Завершите цепочку и отправьте файл в карантин.	The danger is not the go-between (a Windows interpreter) but what it ran. End the chain and quarantine the file.
+Один-четыре детекта из семидесяти часто бывают ложными, особенно у самодельных программ. Посмотрите отчёт.	One to four detections out of seventy are often false, especially for home-made programs. Look at the report.

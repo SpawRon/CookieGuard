@@ -11,11 +11,16 @@
 #  есть на этом компьютере, — и повторные проверки идут мгновенно
 #  и без сети.
 #
-#  Граница, которую нельзя переходить: наружу уходит ТОЛЬКО хеш.
-#  Файл не отправляется никогда. Хеш — односторонний отпечаток,
-#  по нему невозможно восстановить содержимое, и если файл
-#  VirusTotal не знает, он просто ответит «не найдено».
-#  Поэтому проверять можно даже личные документы — утечки не будет.
+#  Проверка отсюда (кнопки окна, «Проверить файлы») отправляет
+#  ТОЛЬКО хеш. Хеш — односторонний отпечаток, по нему невозможно
+#  восстановить содержимое, и если файл VirusTotal не знает, он
+#  просто ответит «не найдено». Поэтому так можно проверять даже
+#  личные документы — утечки не будет.
+#
+#  Автопроверка тревог (lib\VtAuto.ps1) идёт дальше: неизвестную
+#  VirusTotal программу или сценарий из тревоги она может отправить
+#  целиком. Это отдельная настройка (VtUpload), документы, базы
+#  браузера и архивы не уходят никогда.
 # ============================================================
 
 $ErrorActionPreference = 'SilentlyContinue'
@@ -33,38 +38,110 @@ function Set-CgVtKey {
     param([string]$Key)
     $p = Get-CgVtKeyPath
     [IO.File]::WriteAllText($p, "$Key".Trim(), [Text.UTF8Encoding]::new($false))
-    # ключ — личный; закрываем доступ всем, кроме владельца
+    Set-CgVtKeyAcl $p
+}
+
+# Ключ — личный: доступ только владельцу. И SYSTEM на чтение: от его
+# имени работает сторож, который сам проверяет тревоги. Без этого он
+# ключа не видел, а SYSTEM и так может прочитать на машине всё.
+function Set-CgVtKeyAcl {
+    param([string]$Path)
     try {
-        $acl = Get-Acl -LiteralPath $p
+        $acl = Get-Acl -LiteralPath $Path
         $acl.SetAccessRuleProtection($true, $false)
         $me = [Security.Principal.WindowsIdentity]::GetCurrent().Name
         $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($me, 'FullControl', 'Allow')))
-        Set-Acl -LiteralPath $p -AclObject $acl
+        $sys = New-Object Security.Principal.SecurityIdentifier('S-1-5-18')
+        $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($sys, 'Read', 'Allow')))
+        Set-Acl -LiteralPath $Path -AclObject $acl
+    } catch { }
+}
+
+# Ключ, заданный прежней версией, сторожу не виден: дать SYSTEM чтение
+function Repair-CgVtKeyAcl {
+    $p = Get-CgVtKeyPath
+    if (-not (Test-Path -LiteralPath $p)) { return }
+    try {
+        $acl = Get-Acl -LiteralPath $p
+        foreach ($r in $acl.Access) {
+            try { if ($r.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -eq 'S-1-5-18') { return } } catch { }
+        }
+        Set-CgVtKeyAcl $p
     } catch { }
 }
 
 # ---------- местная база вердиктов ----------
 
+# База читается тремя процессами (окно, сторож, рабочий автопроверки) и
+# пишется двумя. Пустая база из неудачного чтения, записанная обратно,
+# стёрла бы все вердикты. Поэтому: «файла нет» — это пустая база;
+# «файл занят или не читается» — повтор, а не вышло — база помечается
+# негодной, и Save-CgVtCache её не запишет. Нечитаемое содержимое
+# (оборванная запись старой версии) откладывается в .bad-…, не теряется.
+$script:CgVtBadCaches = New-Object System.Collections.ArrayList
+
 function Get-CgVtCache {
     $p = Get-CgVtCachePath
     $h = @{}
-    if (Test-Path -LiteralPath $p) {
+    if (-not (Test-Path -LiteralPath $p)) { return $h }
+    $text = $null
+    for ($i = 0; $i -lt 4 -and $null -eq $text; $i++) {
         try {
-            $raw = Get-Content -LiteralPath $p -Raw -Encoding UTF8 | ConvertFrom-Json
-            foreach ($prop in $raw.PSObject.Properties) { $h[$prop.Name] = $prop.Value }
-        } catch { }
+            $fs = New-Object IO.FileStream($p, [IO.FileMode]::Open, [IO.FileAccess]::Read, ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
+            try { $text = (New-Object IO.StreamReader($fs, [Text.Encoding]::UTF8, $true)).ReadToEnd() } finally { $fs.Dispose() }
+        } catch {
+            if (-not (Test-Path -LiteralPath $p)) { return $h }
+            Start-Sleep -Milliseconds (60 * ($i + 1))
+        }
     }
+    if ($null -eq $text) { $null = $script:CgVtBadCaches.Add($h); return $h }
+    $raw = $null
+    for ($i = 0; $i -lt 2 -and $null -eq $raw; $i++) {
+        try { $raw = $text.TrimStart([char]0xFEFF) | ConvertFrom-Json -ErrorAction Stop } catch {
+            # мог попасться на миг подмены файла — перечитать
+            Start-Sleep -Milliseconds 80
+            try {
+                $fs = New-Object IO.FileStream($p, [IO.FileMode]::Open, [IO.FileAccess]::Read, ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
+                try { $text = (New-Object IO.StreamReader($fs, [Text.Encoding]::UTF8, $true)).ReadToEnd() } finally { $fs.Dispose() }
+            } catch { }
+        }
+    }
+    if ($null -eq $raw) {
+        if ("$text".Trim()) {
+            # содержимое испорчено: откладываем, а не затираем
+            try { [IO.File]::Move($p, ('{0}.bad-{1}' -f $p, (Get-Date -Format 'yyyyMMdd-HHmmss'))) } catch { $null = $script:CgVtBadCaches.Add($h) }
+        }
+        return $h
+    }
+    foreach ($prop in $raw.PSObject.Properties) { $h[$prop.Name] = $prop.Value }
     return $h
 }
 
 function Save-CgVtCache {
     param($Cache)
+    # ничего не выводит: её зовут внутри функций, которые возвращают находки
+    $script:CgVtSaveOk = $false
+    if ($null -eq $Cache) { $script:CgVtSaveOk = $false; return }
+    foreach ($b in $script:CgVtBadCaches) { if ([object]::ReferenceEquals($b, $Cache)) { $script:CgVtSaveOk = $false; return } }
+    $p = Get-CgVtCachePath
+    $tmp = '{0}.{1}.tmp' -f $p, [guid]::NewGuid().ToString('N').Substring(0, 8)
     try {
         $o = New-Object PSObject
         foreach ($k in $Cache.Keys) { Add-Member -InputObject $o -NotePropertyName $k -NotePropertyValue $Cache[$k] }
         $json = $o | ConvertTo-Json -Depth 5
-        [IO.File]::WriteAllText((Get-CgVtCachePath), $json, [Text.UTF8Encoding]::new($true))
-    } catch { }
+        [IO.File]::WriteAllText($tmp, $json, [Text.UTF8Encoding]::new($true))
+    } catch { try { [IO.File]::Delete($tmp) } catch { }; $script:CgVtSaveOk = $false; return }
+    # Замена целиком: читатель видит либо старую базу, либо новую
+    for ($i = 0; $i -lt 6; $i++) {
+        try {
+            # [NullString]::Value: просто $null PowerShell превратил бы в
+            # пустую строку, и Replace отказался бы («путь пуст»)
+            if (Test-Path -LiteralPath $p) { [IO.File]::Replace($tmp, $p, [NullString]::Value) } else { [IO.File]::Move($tmp, $p) }
+            $script:CgVtSaveOk = $true; return
+        } catch { Start-Sleep -Milliseconds (50 * ($i + 1)) }
+    }
+    try { [IO.File]::Delete($tmp) } catch { }
+    $script:CgVtSaveOk = $false; return
 }
 
 # ---------- запрос ----------
@@ -253,6 +330,8 @@ function Get-CgVtCacheFindings {
     $f = @()
     $bad = 0
     foreach ($h in $cache.Keys) {
+        # адреса и домены автопроверки лежат здесь же, с приставкой
+        if ($h -notmatch '^[0-9A-Fa-f]{64}$') { continue }
         $v = $cache[$h]
         if ($v.Status -ne 'known') { continue }
         if ([int]$v.Malicious -lt 1) { continue }

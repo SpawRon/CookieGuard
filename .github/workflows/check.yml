@@ -46,6 +46,18 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -File tests\Proc.Tests.ps1
           if ($LASTEXITCODE) { exit 1 }
 
+      - name: Update installs releases, never rolls back
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File tests\Update.Tests.ps1
+          if ($LASTEXITCODE) { exit 1 }
+
+      - name: VirusTotal checks the right artifact, within quota
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File tests\VtTargets.Tests.ps1
+          if ($LASTEXITCODE) { exit 1 }
+
       - name: Launcher compiles
         shell: powershell
         run: |

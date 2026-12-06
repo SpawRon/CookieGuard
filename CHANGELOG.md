@@ -1,5 +1,38 @@
 # Changelog
 
+## 4.2.0 — 2026-12-06
+
+### Every alert is checked on VirusTotal, on the thing that matters
+With a VirusTotal key, the guard no longer waits for a button. Every warning and alarm is checked
+automatically, and the check starts by working out **what belongs to what**. `powershell.exe`,
+`rundll32.exe` or `node.exe` are system or signed files: VirusTotal would truthfully call them clean,
+because the danger is what they run. So the guard checks:
+- the script or library a system process was running (`-File x.ps1`, `rundll32 x.dll,…`,
+  `node server.mjs`, `cmd /c …`, `mshta`/`regsvr32` addresses);
+- addresses from the command line, including ones hidden in Base64, with `?parameters` removed
+  because they can hold keys;
+- the program that started it all, when that program is unsigned or is itself a script;
+- a foreign module inside the browser, or the site a program talked to.
+
+The alert shows which file was checked and why the system file itself was not. Requests run one at
+a time in a separate background process, within the free key's limits (4 a minute, 480 a day), so
+the guard never waits on the network. If VirusTotal calls the file malicious, a second alert names
+the chain: what started it and what it ran. A "clean" answer never cancels a red alert.
+
+**Unknown files are uploaded in full**, because otherwise VirusTotal has nothing to check: only
+programs and scripts up to 32 MB, only from alerts; never browser data, documents, databases or
+archives; never a script that seems to contain a key or a password or a file inside your own git
+project; the launching script (often your own code) only on a red alert. An address whose path
+looks like a token (webhooks, bot links) is checked by its domain only. Uploaded files are visible to VirusTotal's members, so both
+switches are in **Settings**: **Автопроверка тревог** and **Отправлять неизвестные файлы**. Manual
+checks still send only the SHA-256.
+
+### Versions are released
+Every new version is now published as a GitHub Release (`vX.Y.Z`, a zip and its SHA-256, notes from
+this changelog), only after all checks pass. The **Update** button installs the latest release
+instead of whatever is newest on the main branch, and never offers an older release over a newer
+copy.
+
 ## 4.1.3 — 2026-12-06
 
 ### No "unsigned module inside the browser" from someone else's process

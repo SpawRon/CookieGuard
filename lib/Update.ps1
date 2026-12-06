@@ -82,21 +82,61 @@ function Initialize-CgTls {
 }
 
 # ------------------------------------------------------------
-#  Что лежит в репозитории сейчас
+#  Что вышло последним
+#
+#  Ставим выпуски, а не всё подряд из ветки: каждая версия выходит на
+#  GitHub выпуском vX.Y.Z после зелёной проверки (.github/workflows/
+#  release.yml). Промежуточные правки в main до людей не доезжают.
+#  Нет ни одного выпуска (форк, свежий репозиторий) — прежний путь:
+#  последняя правка ветки.
 # ------------------------------------------------------------
+function Get-CgVersionFromTag {
+    param([string]$Tag)
+    if ("$Tag" -match '^v?(\d+\.\d+\.\d+)$') { return $matches[1] }
+    return ''
+}
+
+# Новее ли версия $A, чем $B. Пустая или кривая версия — не новее.
+function Test-CgNewerVersion {
+    param([string]$A, [string]$B)
+    $va = $null; $vb = $null
+    if (-not [version]::TryParse("$A", [ref]$va)) { return $false }
+    if (-not [version]::TryParse("$B", [ref]$vb)) { return $true }
+    return ($va -gt $vb)
+}
+
 function Get-CgLatestCommit {
     Initialize-CgTls
-    $uri = "https://api.github.com/repos/$script:CgRepoOwner/$script:CgRepoName/commits/$script:CgRepoBranch"
+    $base = "https://api.github.com/repos/$script:CgRepoOwner/$script:CgRepoName"
     try {
-        $r = Invoke-RestMethod -Uri $uri -Headers (Get-CgUpdateHeaders) -Method Get -TimeoutSec 25 -ErrorAction Stop
+        $rel = $null
+        try {
+            $rel = Invoke-RestMethod -Uri "$base/releases/latest" -Headers (Get-CgUpdateHeaders) -Method Get -TimeoutSec 25 -ErrorAction Stop
+        } catch {
+            $code = 0
+            try { $code = [int]$_.Exception.Response.StatusCode } catch { }
+            if ($code -ne 404) { throw }
+        }
+        $ver = ''
+        $ref = $script:CgRepoBranch
+        if ($rel) {
+            $ver = Get-CgVersionFromTag "$($rel.tag_name)"
+            if ($ver) { $ref = "$($rel.tag_name)" }
+        }
+        $r = Invoke-RestMethod -Uri "$base/commits/$ref" -Headers (Get-CgUpdateHeaders) -Method Get -TimeoutSec 25 -ErrorAction Stop
         $when = $null
         try { $when = [datetime]$r.commit.committer.date } catch { }
+        if ($ver) { try { $when = [datetime]$rel.published_at } catch { } }
+        $short = "$($r.sha)".Substring(0, [Math]::Min(7, "$($r.sha)".Length))
+        $msg = (("$($r.commit.message)" -split "`n")[0])
+        if ($ver) { $short = "v$ver"; $msg = "CookieGuard $ver" }
         return [PSCustomObject]@{
             Ok      = $true
             Sha     = "$($r.sha)"
-            Short   = "$($r.sha)".Substring(0, [Math]::Min(7, "$($r.sha)".Length))
+            Short   = $short
+            Version = $ver
             Date    = $when
-            Message = (("$($r.commit.message)" -split "`n")[0])
+            Message = $msg
             Author  = "$($r.commit.author.name)"
             Error   = ''
         }
@@ -109,7 +149,7 @@ function Get-CgLatestCommit {
             403 { 'GitHub отказал: либо исчерпан лимит запросов, либо у ключа нет прав на этот репозиторий.' }
             default { "Не удалось связаться с GitHub: $($_.Exception.Message)" }
         }
-        return [PSCustomObject]@{ Ok = $false; Sha = ''; Short = ''; Date = $null; Message = ''; Author = ''; Error = $msg }
+        return [PSCustomObject]@{ Ok = $false; Sha = ''; Short = ''; Version = ''; Date = $null; Message = ''; Author = ''; Error = $msg }
     }
 }
 
@@ -123,7 +163,15 @@ function Test-CgUpdate {
     # или копия, принесённая вручную). Считаем, что обновление есть —
     # иначе такая копия никогда бы не обновилась.
     $has = ($cur -ne $latest.Sha)
-    return [PSCustomObject]@{ Ok = $true; HasUpdate = $has; Current = $cur; Latest = $latest; Error = '' }
+    # Выпуск сравниваем по номеру версии: обновление — только на
+    # более новую. Старый выпуск поверх новой копии не предлагаем,
+    # даже если отметка коммита другая.
+    $older = $false
+    if ($latest.Version -and $script:CgAppVersion) {
+        $has = Test-CgNewerVersion $latest.Version $script:CgAppVersion
+        $older = Test-CgNewerVersion $script:CgAppVersion $latest.Version
+    }
+    return [PSCustomObject]@{ Ok = $true; HasUpdate = $has; Older = $older; Current = $cur; Latest = $latest; Error = '' }
 }
 
 # ------------------------------------------------------------

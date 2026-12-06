@@ -30,6 +30,7 @@ $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $root 'lib\Monitor.ps1')
 . (Join-Path $root 'lib\Actions.ps1')
 . (Join-Path $root 'lib\VirusTotal.ps1')
+. (Join-Path $root 'lib\VtAuto.ps1')
 . (Join-Path $root 'lib\Hosts.ps1')
 . (Join-Path $root 'lib\Protect.ps1')
 
@@ -271,6 +272,17 @@ while ($true) {
     } catch {
         Write-CgLog 'WARN' ("Сбой в цикле сторожа: $($_.Exception.Message)")
     }
+
+    # Автопроверка VirusTotal: сторож только поднимает рабочего, когда в
+    # очереди есть дело, и забирает его тревоги. Сети здесь нет.
+    try {
+        foreach ($e in (Invoke-CgVtTick $state)) {
+            Write-CgEventRecord $e 'guard'
+            Write-CgLog $e.Severity ("{0} :: {1} :: {2}" -f $e.Kind, $e.Title, $e.Path)
+            Show-CgToast ('CookieGuard: ' + $e.Kind) $e.Title $e.Severity
+            Try-AutoNeutralize $e
+        }
+    } catch { }
 
     # отметка "я жив" — по ней наблюдатель и окно понимают, что сторож работает
     if (((Get-Date) - $lastBeat).TotalSeconds -ge 20) { Write-CgHeartbeat; $lastBeat = Get-Date }

@@ -1,0 +1,59 @@
+name: Release
+
+# Каждая новая версия ($script:CgAppVersion в lib/Core.ps1) выходит
+# выпуском на GitHub: тег vX.Y.Z, архив программы и заметки из своего
+# раздела CHANGELOG.md. Только после зелёной проверки и один раз на
+# версию: правки без смены версии выпуска не создают. Кнопка «Обновить»
+# в программе ставит именно последний выпуск.
+on:
+  workflow_run:
+    workflows: [Check]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+
+      - name: Version and notes
+        id: v
+        run: |
+          ver=$(grep -oP "CgAppVersion = '\K[0-9]+\.[0-9]+\.[0-9]+" lib/Core.ps1 | head -1)
+          if [ -z "$ver" ]; then echo "::error::version not found in lib/Core.ps1"; exit 1; fi
+          echo "ver=$ver" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/v$ver" >/dev/null || gh release view "v$ver" >/dev/null 2>&1; then
+            echo "v$ver is already released"
+            echo "skip=1" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          awk -v v="$ver" 'index($0, "## " v " ") == 1 || $0 == "## " v {f=1; next} f && /^## / {exit} f {print}' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then echo "::error::CHANGELOG.md has no section for $ver"; exit 1; fi
+          echo "skip=0" >> "$GITHUB_OUTPUT"
+
+      - name: Package
+        if: steps.v.outputs.skip == '0'
+        run: |
+          ver=${{ steps.v.outputs.ver }}
+          git archive --format=zip --prefix="CookieGuard-$ver/" -o "CookieGuard-$ver.zip" HEAD
+          unzip -l "CookieGuard-$ver.zip" | grep -q "CookieGuard-$ver/CookieGuard.ps1"
+          sha256sum "CookieGuard-$ver.zip" | tee "CookieGuard-$ver.zip.sha256"
+
+      - name: Publish
+        if: steps.v.outputs.skip == '0'
+        run: |
+          ver=${{ steps.v.outputs.ver }}
+          gh release create "v$ver" "CookieGuard-$ver.zip" "CookieGuard-$ver.zip.sha256" \
+            --target "$(git rev-parse HEAD)" --title "CookieGuard $ver" \
+            --notes-file notes.md --generate-notes --latest

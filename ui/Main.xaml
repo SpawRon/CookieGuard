@@ -1768,11 +1768,31 @@
                       <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/><ColumnDefinition Width="46"/></Grid.ColumnDefinitions>
                       <StackPanel VerticalAlignment="Center">
                         <TextBlock Text="VirusTotal" Style="{StaticResource SettingName}"/>
-                        <TextBlock Text="Что 70 антивирусов говорят о файлах на диске. Наружу уходит только отпечаток." Style="{StaticResource Sub}" Margin="0,4,16,0"/>
+                        <TextBlock Text="Что 70 антивирусов говорят о файлах на диске. Проверка вручную отправляет только отпечаток." Style="{StaticResource Sub}" Margin="0,4,16,0"/>
                       </StackPanel>
                       <TextBlock Grid.Column="1" x:Name="VtStats" Text="" Style="{StaticResource SetState}"/>
                       <Button Grid.Column="2" x:Name="BtnVtScan" Content="Проверить файлы" Style="{StaticResource SetBtn}"/>
                       <Button Grid.Column="3" x:Name="BtnVtMore" Content="&#xE712;" Style="{StaticResource MoreBtn}" ToolTip="Ещё"/>
+                    </Grid></Border>
+                    <!-- Автопроверка тревог: сторож сам спрашивает VirusTotal о том,
+                         что исполнял посредник (lib\VtAuto.ps1) -->
+                    <Border Style="{StaticResource SetRow}"><Grid>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/><ColumnDefinition Width="46"/></Grid.ColumnDefinitions>
+                      <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Автопроверка тревог" Style="{StaticResource SettingName}"/>
+                        <TextBlock Text="При тревоге сторож сам спрашивает VirusTotal о сценарии или библиотеке, а не о системном файле, который их исполнял." Style="{StaticResource Sub}" Margin="0,4,16,0"/>
+                      </StackPanel>
+                      <TextBlock Grid.Column="1" x:Name="VtAutoState" Text="" Style="{StaticResource SetState}"/>
+                      <CheckBox Grid.Column="2" x:Name="ChkVtAuto" Style="{StaticResource Toggle}" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                    </Grid></Border>
+                    <Border Style="{StaticResource SetRow}"><Grid>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/><ColumnDefinition Width="46"/></Grid.ColumnDefinitions>
+                      <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Отправлять неизвестные файлы" Style="{StaticResource SettingName}"/>
+                        <TextBlock Text="Программы и сценарии из тревог, которых VirusTotal ещё не видел, уходят на проверку целиком. Документы, базы браузера и архивы — никогда." Style="{StaticResource Sub}" Margin="0,4,16,0"/>
+                      </StackPanel>
+                      <TextBlock Grid.Column="1" x:Name="VtUploadState" Text="" Style="{StaticResource SetState}"/>
+                      <CheckBox Grid.Column="2" x:Name="ChkVtUpload" Style="{StaticResource Toggle}" HorizontalAlignment="Left" VerticalAlignment="Center"/>
                     </Grid></Border>
                     <Border Style="{StaticResource SetRow}"><Grid>
                       <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/><ColumnDefinition Width="46"/></Grid.ColumnDefinitions>
