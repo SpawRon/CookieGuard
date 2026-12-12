@@ -768,22 +768,105 @@
             </ControlTemplate>
           </TabControl.Template>
 
-          <!-- ========== ОБЗОР ==========
-               Сверху — ядро: шар состояния, вокруг него по дуге на
-               каждую часть защиты; пока сторож жив, внутри ходит луч
-               радара и расходятся кольца. Справа — одна фраза о главном
-               и главная кнопка. Ниже — три прибора проверки, последние
-               тревоги, сводка и что сделать сейчас. -->
+          <!-- Обзор. Фоновый проход сторожа и ручная проверка имеют разные часы. -->
           <TabItem Header="Обзор">
-            <ScrollViewer VerticalScrollBarVisibility="Auto">
-              <!-- Ширина чтения: обзор не шире 1240 и стоит у левого края.
-                   Шире окно — справа больше пустого места, а заголовок,
-                   строки и плиты остаются где были. -->
-              <StackPanel Margin="34,14,34,28" MaxWidth="1240" HorizontalAlignment="Left">
-                <Grid Margin="0,0,0,24">
-                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel Margin="24,8,24,28" MaxWidth="1240">
+                <Grid x:Name="HeroScene" ClipToBounds="True" MinHeight="270" Background="#090D1B">
+                  <Border x:Name="HeroNight" IsHitTestVisible="False" RenderOptions.BitmapScalingMode="HighQuality"/>
+                  <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="46*"/><ColumnDefinition Width="52*"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
+                    <Border x:Name="HeroOwl" Grid.Column="1" IsHitTestVisible="False" RenderOptions.BitmapScalingMode="HighQuality" RenderTransformOrigin="0.5,0.86">
+                      <Border.RenderTransform><RotateTransform/></Border.RenderTransform>
+                    </Border>
+                  </Grid>
+                  <Border IsHitTestVisible="False">
+                    <Border.Background>
+                      <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                        <GradientStop Color="#B0090D1B" Offset="0"/>
+                        <GradientStop Color="#C5090D1B" Offset="0.455"/>
+                        <GradientStop Color="#00090D1B" Offset="0.615"/>
+                      </LinearGradientBrush>
+                    </Border.Background>
+                  </Border>
+                  <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="55*"/><ColumnDefinition Width="45*"/></Grid.ColumnDefinitions>
+                    <StackPanel Margin="28,22,10,20" VerticalAlignment="Center">
+                      <DockPanel Margin="0,0,0,10">
+                        <Path x:Name="HeroBeat" Data="M0,9 L5,9 8,1 13,17 16,9 22,9" Stroke="#A6DEFF" StrokeThickness="1.7" StrokeLineJoin="Round" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="HeroPartsText" Text="Состояние защиты" Foreground="#DAE3FF" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                      </DockPanel>
+                      <TextBlock x:Name="HeroHead" Text="Обзор" Style="{StaticResource H1}" FontSize="36" LineHeight="41" TextWrapping="Wrap"/>
+                      <TextBlock x:Name="HeroSub" Text="Состояние наблюдения и итог последней проверки." Style="{StaticResource Sub}" FontSize="14" LineHeight="20" Foreground="#CFD8F4" Margin="0,9,0,0" TextWrapping="Wrap"/>
+                      <WrapPanel Margin="0,17,0,0">
+                        <Button x:Name="HeroGo" Content="Проверить систему" Background="#C2B8FF" Foreground="#14102C" FontWeight="SemiBold" Height="42" Padding="20,0" FontSize="14" Margin="0,0,10,4"/>
+                        <Button x:Name="BtnFixAll2" Content="Исправить всё" Style="{StaticResource Good}" Height="42" Padding="16,0" Visibility="Collapsed" Margin="0,0,10,4"/>
+                      </WrapPanel>
+                    </StackPanel>
+                  </Grid>
+                </Grid>
+                <Button x:Name="OverviewAlert" Visibility="Collapsed" Margin="0,8,0,0" Padding="20,12" Background="#2A2029" BorderBrush="#755345" HorizontalContentAlignment="Stretch">
+                  <DockPanel>
+                    <Path Data="M0,1 L13,1 20,8 20,26 0,26 Z M13,1 L13,8 20,8" Stroke="#FFC881" StrokeThickness="1.6" StrokeLineJoin="Round" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                    <TextBlock DockPanel.Dock="Right" Text="Что произошло  →" Foreground="#E3DCFF" FontWeight="SemiBold" VerticalAlignment="Center" Margin="16,0,0,0"/>
+                    <StackPanel>
+                      <TextBlock x:Name="OverviewAlertTime" Foreground="#FFCB92" FontWeight="SemiBold" FontSize="12"/>
+                      <TextBlock x:Name="OverviewAlertTitle" Margin="0,3,0,0" FontSize="15" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+                    </StackPanel>
+                  </DockPanel>
+                </Button>
+                <Grid Margin="0,12,0,12">
+                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                  <Button x:Name="OverviewQuar" Background="#171C31" HorizontalContentAlignment="Stretch" Margin="0" Padding="19,13">
+                    <DockPanel>
+                      <Viewbox Width="42" Height="42" Margin="0,0,14,0">
+                        <Canvas Width="64" Height="64">
+                          <Path Fill="#B7ABFF" Data="M5,18 L32,5 59,18 59,47 32,60 5,47 Z"/>
+                          <Path Fill="#8079EF" Data="M5,18 L32,30 59,18 59,47 32,60 5,47 Z"/>
+                          <Path Fill="#5147B1" Data="M32,30 L59,18 59,47 32,60 Z"/>
+                          <Path Stroke="#CEC1FF" Data="M5,18 L32,30 59,18 M32,30 V60 M6,26 L32,38 58,26"/>
+                          <Path Fill="#EFE9FF" Data="M18,12 L46,24 V37 L40,40 V27 L12,15 Z"/>
+                        </Canvas>
+                      </Viewbox>
+                      <Path DockPanel.Dock="Right" Stroke="#BCC7EF" Data="M0,0 L6,6 0,12" StrokeThickness="1.6" VerticalAlignment="Center"/>
+                      <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Карантин" FontSize="17" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="OverviewQuarCount" Text="—" Foreground="#B8C0E0" Margin="0,3,0,0"/>
+                      </StackPanel>
+                    </DockPanel>
+                  </Button>
+                  <Button x:Name="OverviewWin" Grid.Column="2" Background="#171C31" HorizontalContentAlignment="Stretch" Margin="0" Padding="19,13">
+                    <DockPanel>
+                      <Viewbox Width="42" Height="42" Margin="0,0,14,0">
+                        <Canvas Width="64" Height="64">
+                          <Path Fill="#93B9FF" Data="M5,13 L26,10 V30 H5 Z M5,34 H26 V54 L5,51 Z"/>
+                          <Path Fill="#D2EAFF" Data="M30,9 L59,4 V30 H30 Z"/>
+                          <Path Fill="#698DF6" Data="M30,34 H59 V60 L30,55 Z"/>
+                        </Canvas>
+                      </Viewbox>
+                      <Path DockPanel.Dock="Right" Stroke="#BCC7EF" Data="M0,0 L6,6 0,12" StrokeThickness="1.6" VerticalAlignment="Center"/>
+                      <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Настройки Windows" FontSize="17" FontWeight="SemiBold"/>
+                        <TextBlock Text="Конфиденциальность и система" Foreground="#B8C0E0" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                      </StackPanel>
+                    </DockPanel>
+                  </Button>
+                </Grid>
+                <Border Background="#111527" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="14" Padding="25,9,25,9" Margin="0,0,0,16">
+                  <StackPanel>
+                    <DockPanel>
+                      <Button x:Name="TimelineOpen" DockPanel.Dock="Right" Content="Открыть монитор" Style="{StaticResource LinkBtn}" Margin="0"/>
+                      <TextBlock Text="События за 16 минут" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <Canvas x:Name="Timeline" Height="86" Background="Transparent"/>
+                  </StackPanel>
+                </Border>
 
-                  <Button x:Name="HeroPartsBtn" Style="{StaticResource BareBtn}" Margin="6,6,40,6" VerticalAlignment="Top"
+                <!-- Сохраняем доступ к индикаторам каждой части защиты. -->
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="144"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                  <Viewbox Height="132" Width="132" Margin="0,0,12,0">
+                  <Button x:Name="HeroPartsBtn" Style="{StaticResource BareBtn}" Margin="0" VerticalAlignment="Top"
                           ToolTip="Части защиты по кругу. Щелчок — страница «Защита».">
                     <Grid Width="256" Height="256">
                       <!-- орбиты -->
@@ -826,33 +909,8 @@
                       </Viewbox>
                     </Grid>
                   </Button>
-
-                  <!-- текст стоит от верха, а не по середине шара: перенос
-                       заголовка на вторую строку не сдвигает ни его, ни шар -->
-                  <StackPanel Grid.Column="1" VerticalAlignment="Top" Margin="0,22,0,0">
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                      <Border Style="{StaticResource KickerBar}"/>
-                      <TextBlock Text="ОБЗОР" Style="{StaticResource Kicker}"/>
-                    </StackPanel>
-                    <TextBlock x:Name="HeroHead" Text="Обзор" Style="{StaticResource H1}" FontSize="38" LineHeight="44" TextWrapping="Wrap"
-                               MaxWidth="760" HorizontalAlignment="Left"/>
-                    <TextBlock x:Name="HeroSub" Text="Состояние наблюдения и итог последней проверки." Style="{StaticResource Sub}"
-                               FontSize="13.5" LineHeight="21" Foreground="{StaticResource TextDim}" Margin="0,12,0,0" MaxWidth="640" HorizontalAlignment="Left"/>
-                    <Border Margin="0,16,0,0" HorizontalAlignment="Left" Padding="13,7" CornerRadius="13" Background="#0DFFFFFF"
-                            BorderBrush="{StaticResource Line}" BorderThickness="1">
-                      <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE9D9;" FontFamily="{StaticResource FontIcon}" FontSize="12" Foreground="{StaticResource AccentHi}"
-                                   VerticalAlignment="Center" Margin="0,0,10,0"/>
-                        <TextBlock x:Name="HeroPartsText" Text="" Style="{StaticResource Stat}" Foreground="{StaticResource TextDim}" TextWrapping="Wrap"/>
-                      </StackPanel>
-                    </Border>
-                    <WrapPanel Margin="0,22,0,0">
-                      <Button x:Name="HeroGo" Content="Разобрать находки  →" Style="{StaticResource Primary}" Height="46" Padding="24,0" FontSize="14" Margin="0,0,10,8"/>
-                      <Button x:Name="BtnFixAll2" Content="Исправить всё" Style="{StaticResource Good}" Height="46" Padding="20,0" Visibility="Collapsed" Margin="0,0,10,8"/>
-                    </WrapPanel>
-                  </StackPanel>
-                </Grid>
-
+                  </Viewbox>
+                  <Grid Grid.Column="1">
                 <!-- три прибора проверки -->
                 <Grid Margin="0,0,-14,0">
                   <Grid.ColumnDefinitions>
@@ -909,6 +967,8 @@
                       </StackPanel>
                     </Grid>
                   </Border>
+                </Grid>
+                  </Grid>
                 </Grid>
                 <!-- линейка: доля критичного и «внимания» среди находок -->
                 <Grid Margin="4,16,2,28">

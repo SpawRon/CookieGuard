@@ -99,7 +99,7 @@ function Get-CgProtView {
     elseif (-not $g.Alive) { $state = 'silent' }
     elseif ($g.Stuck) { $state = 'stuck' }
     elseif ($bad.Count) { $state = 'broken' }
-    elseif ($unknown.Count) { $state = 'blind' }
+    elseif (-not $st.Count -or $unknown.Count) { $state = 'blind' }
     $color = @{ ok = $script:CgColor.Ok; stuck = $script:CgColor.Warn; broken = $script:CgColor.Warn; silent = $script:CgColor.Crit; blind = $script:CgColor.Note; off = $script:CgColor.Muted }[$state]
     return [PSCustomObject]@{
         State = $state; Color = $color; Auto = $auto; Parts = $st; Guard = $g

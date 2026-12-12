@@ -66,7 +66,7 @@ CookieGuard делает работу антивируса: проверяет �
 
 ## Как выглядит программа
 
-<img src="docs/assets/readme/screens/overview.ru.png" width="100%" alt="Обзор CookieGuard: живое ядро показывает каждую часть защиты дугой, рядом находки, последние тревоги и состояние">
+<img src="docs/assets/readme/screens/overview.ru.png" width="100%" alt="Обзор CookieGuard с демонстрационными данными. Видны состояние сторожа, последняя тревога и события за 16 минут.">
 
 <table>
 <tr>

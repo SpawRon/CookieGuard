@@ -2504,3 +2504,21 @@ CookieGuard обезвредил угрозу	CookieGuard neutralised a threat
 Проверка задерживается	Check delayed
 больше 15 минут без завершённого прохода	no completed pass for over 15 minutes
 Сторож отвечает, но больше 15 минут не завершал проход. Данные защиты могут устареть.	The guard is responding but hasn't completed a pass in over 15 minutes. Protection details may be out of date.
+Конфиденциальность и система	Privacy and system
+Последняя тревога · {0}	Latest alert · {0}
+Файлов в изоляции: {0}	Files in isolation: {0}
+Настройки Windows	Windows settings
+Что произошло  →	What happened  →
+События за 16 минут	Last 16 minutes
+Открыть монитор	Open monitor
+Состояние защиты	Protection status
+Нет проверок и тревог	No scans or alerts
+Нет тревог	No alerts
+Ручная проверка	Manual scan
+Открыть результаты	Open results
+Открыть в мониторе	Open in monitor
+Сторож отвечает	Guard is responding
+Проверка завершена	Scan complete
+Проверка системы в {0} · {1}	System scan at {0} · {1}
+В этом окне ещё не запускали проверку системы.	No system scan has run in this window yet.
+Больше 15 минут без завершённого фонового прохода.	No background pass has finished in over 15 minutes.
