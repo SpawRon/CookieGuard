@@ -2712,6 +2712,7 @@ function New-CgAnim {
     param([double]$To, [int]$Ms)
     $a = New-Object System.Windows.Media.Animation.DoubleAnimation
     $a.To = $To
+    if (-not (Test-CgMotion)) { $Ms = 0 }
     $a.Duration = New-Object System.Windows.Duration ([TimeSpan]::FromMilliseconds($Ms))
     $a.EasingFunction = $script:CgEase
     return $a
@@ -2780,7 +2781,14 @@ function Set-CgNavCollapsed {
     $mini = 'Collapsed'
     if ($On) { $lbl = 'Collapsed'; $mini = 'Visible' }
 
-    foreach ($t in $script:CgNavLabels) { $t.Visibility = $lbl }
+    $ui.Nav.Tag = if ($On) { 'compact' } else { $null }
+    foreach ($t in $script:CgNavLabels) {
+        $t.Visibility = $lbl
+        $item = $t.Parent.Parent
+        if ($item -is [Windows.Controls.ListBoxItem]) {
+            $item.ToolTip = if ($On) { $t.Text } else { $null }
+        }
+    }
     $ui.NavSettingsLabel.Visibility = $lbl
     $ui.NavVersion.Visibility = $lbl
     Update-CgNavBadges
@@ -2863,7 +2871,7 @@ function Get-CgGridFor {
 function Add-CgSearchResult {
     param([string]$Title, [string]$Sub, [string]$Page, $Row)
     $li = New-Object System.Windows.Controls.ListBoxItem
-    $li.Padding = '9,6'
+    $li.Padding = '10,4'
     $sp = New-Object System.Windows.Controls.StackPanel
     $t1 = New-Object System.Windows.Controls.TextBlock
     $t1.Text = $Title

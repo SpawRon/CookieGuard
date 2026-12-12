@@ -33,6 +33,9 @@
       <Setter Property="Margin" Value="5,0,17,0"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
       <Style.Triggers>
+        <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="compact">
+          <Setter Property="Margin" Value="0"/>
+        </DataTrigger>
         <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
           <Setter Property="Fill" Value="{StaticResource TextDim}"/>
         </DataTrigger>
@@ -178,6 +181,28 @@
       <Setter Property="CornerRadius" Value="16"/>
     </Style>
 
+    <Style x:Key="RadarButton" TargetType="Button">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid>
+              <Ellipse x:Name="orb" Fill="Transparent" StrokeThickness="5"/>
+              <ContentPresenter/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="orb" Property="Fill" Value="{StaticResource HoverBg}"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="orb" Property="Stroke" Value="{StaticResource KeyLine}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <!-- Полоса с фрагментом того же ночного неба. Текст определяет высоту.
          Справа в орбите знак текущего раздела (геометрия в Tag). -->
     <Style x:Key="SkyTitle" TargetType="ContentControl">
@@ -194,8 +219,8 @@
                 <Border.OpacityMask>
                   <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
                     <GradientStop Offset="0" Color="Transparent"/>
-                    <GradientStop Offset="0.54" Color="#20FFFFFF"/>
-                    <GradientStop Offset="0.86" Color="#FFFFFFFF"/>
+                    <GradientStop Offset="0.61" Color="#18FFFFFF"/>
+                    <GradientStop Offset="0.89" Color="#FFFFFFFF"/>
                   </LinearGradientBrush>
                 </Border.OpacityMask>
               </Border>
@@ -242,7 +267,7 @@
       <Setter Property="CornerRadius" Value="{StaticResource PanelRadius}"/>
     </Style>
     <Style x:Key="ToolStrip" TargetType="Border">
-      <Setter Property="Padding" Value="14,10,14,10"/>
+      <Setter Property="Padding" Value="14,8,14,8"/>
       <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
       <Setter Property="BorderThickness" Value="0,0,0,1"/>
       <Setter Property="Background" Value="{StaticResource ControlBg}"/>
@@ -708,7 +733,6 @@
                 <Button x:Name="BtnScanFiles" Content="Проверить файл или папку" Style="{StaticResource NavAct}" Tag="&#xE8E5;" Margin="0,0,0,4"/>
                 <Button x:Name="BtnMon" Content="Запустить монитор" Style="{StaticResource NavAct}" Tag="&#xE7B3;"/>
               </StackPanel>
-                <Border Height="1" Background="{StaticResource Line}" Margin="3,7,3,0"/>
               <!-- Те же три действия, когда столбец свёрнут: «Проверить
                    систему» — главная кнопка окна, прятать её нельзя. -->
               <StackPanel x:Name="NavActionsMini" Visibility="Collapsed" HorizontalAlignment="Center">
@@ -718,6 +742,7 @@
                 <Button x:Name="BtnScanFilesMini" Content="&#xE8E5;" Style="{StaticResource IconBtn}" Margin="0,0,0,2" ToolTip="Проверить файл или папку"/>
                 <Button x:Name="BtnMonMini" Content="&#xE7B3;" Style="{StaticResource IconBtn}" Margin="0" ToolTip="Запустить монитор"/>
               </StackPanel>
+                <Border Height="1" Background="{StaticResource Line}" Margin="3,7,3,0"/>
             </StackPanel>
             <!-- Параметры прибиты к низу столбца -->
             <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Margin="14,0,14,0" Padding="0,6,0,8">
@@ -740,7 +765,7 @@
                 <!-- Метка выбранного раздела. Её двигает
                      Move-CgNavGlow: она подъезжает к строке, а не
                      вспыхивает на новом месте. -->
-                <Border x:Name="NavGlow" Width="3" Height="20" CornerRadius="1.5" HorizontalAlignment="Left" VerticalAlignment="Top"
+                <Border x:Name="NavGlow" Width="3" Height="18" CornerRadius="1.5" HorizontalAlignment="Left" VerticalAlignment="Top"
                         Margin="5,0,0,0" Background="{StaticResource Accent}" Opacity="0"
                         IsHitTestVisible="False" Panel.ZIndex="2">
                   <Border.RenderTransform><TranslateTransform/></Border.RenderTransform>
@@ -924,6 +949,7 @@
                       </WrapPanel>
                     </StackPanel>
                   </Grid>
+                  <Border IsHitTestVisible="False" BorderThickness="1" BorderBrush="{StaticResource GlassEdge}" CornerRadius="{StaticResource PanelRadius}"/>
                 </Grid>
                 <Button x:Name="OverviewAlert" Style="{StaticResource ActionTile}" Visibility="Collapsed" Margin="0,12,0,0"
                         Padding="18,13" BorderBrush="#785649">
@@ -1004,7 +1030,7 @@
                 <Grid>
                   <Grid.ColumnDefinitions><ColumnDefinition Width="112"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                   <Viewbox Height="94" Width="94" Margin="0,0,12,0">
-                  <Button x:Name="HeroPartsBtn" Style="{StaticResource BareBtn}" Margin="0" VerticalAlignment="Top"
+                  <Button x:Name="HeroPartsBtn" AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}" Style="{StaticResource RadarButton}" Margin="0" VerticalAlignment="Top"
                           ToolTip="Части защиты по кругу. Щелчок — страница «Защита».">
                     <Grid Width="256" Height="256">
                       <!-- орбиты -->
@@ -1179,16 +1205,15 @@
                плиты частей, базы поштучно и что сторож возвращал. -->
           <TabItem Header="Защита">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
-              <StackPanel Margin="24,14,24,32" MaxWidth="1240">
-                <StackPanel Style="{StaticResource PageHead}">
-                  <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                    <Border Style="{StaticResource KickerBar}"/>
-                    <TextBlock Text="ЗАЩИТА" Style="{StaticResource Kicker}"/>
+              <StackPanel Margin="24,8,24,32" MaxWidth="1240">
+                <ContentControl Style="{StaticResource SkyTitle}"
+                                Tag="M19,3 L33,9 V18 Q33,29 19,36 Q5,29 5,18 V9 Z M12,19 L17,24 26,14">
+                  <StackPanel Style="{StaticResource PageHead}">
+                    <TextBlock x:Name="ProtHead" Text="Защита" Style="{StaticResource H1}" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="AutoSub" Text="" Style="{StaticResource Sub}" MaxWidth="740"
+                               HorizontalAlignment="Left" Margin="0,6,0,0"/>
                   </StackPanel>
-                  <TextBlock x:Name="ProtHead" Text="Защита" Style="{StaticResource H1}" TextWrapping="Wrap"/>
-                  <TextBlock x:Name="AutoSub" Text="" Style="{StaticResource Sub}" MaxWidth="740"
-                             HorizontalAlignment="Left" Margin="0,6,0,0"/>
-                </StackPanel>
+                </ContentControl>
 
                 <Border Style="{StaticResource Card}" CornerRadius="20" Padding="18,14" Margin="0,0,0,18">
                   <StackPanel>
@@ -1245,7 +1270,7 @@
                 <Border Style="{StaticResource TablePanel}" Padding="6,4,6,6">
                   <DataGrid x:Name="GridDb" MaxHeight="440" ScrollViewer.CanContentScroll="True">
                     <DataGrid.Columns>
-                      <DataGridTemplateColumn Header="СОСТОЯНИЕ" Width="140" SortMemberPath="Order">
+                      <DataGridTemplateColumn Header="СОСТОЯНИЕ" Width="140" MinWidth="115" SortMemberPath="Order">
                         <DataGridTemplateColumn.CellTemplate>
                           <DataTemplate>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -1255,15 +1280,15 @@
                           </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                       </DataGridTemplateColumn>
-                      <DataGridTextColumn Header="БРАУЗЕР"   Binding="{Binding Browser}" Width="90"/>
-                      <DataGridTextColumn Header="ПРОФИЛЬ"   Binding="{Binding Profile}" Width="120"/>
-                      <DataGridTextColumn Header="ЧТО ХРАНИТ" Binding="{Binding What}"   Width="130"/>
+                      <DataGridTextColumn Header="БРАУЗЕР"   Binding="{Binding Browser}" Width="90" MinWidth="90"/>
+                      <DataGridTextColumn Header="ПРОФИЛЬ"   Binding="{Binding Profile}" Width="120" MinWidth="115"/>
+                      <DataGridTextColumn Header="ЧТО ХРАНИТ" Binding="{Binding What}"   Width="130" MinWidth="115"/>
                       <DataGridTextColumn Header="ФАЙЛ"      Binding="{Binding File}"    Width="*" MinWidth="96">
                         <DataGridTextColumn.ElementStyle>
                           <Style TargetType="TextBlock"><Setter Property="FontFamily" Value="{StaticResource FontMono}"/><Setter Property="FontSize" Value="11.5"/></Style>
                         </DataGridTextColumn.ElementStyle>
                       </DataGridTextColumn>
-                      <DataGridTextColumn Header="ИЗМЕНЁН"   Binding="{Binding Written}" Width="104">
+                      <DataGridTextColumn Header="ИЗМЕНЁН"   Binding="{Binding Written}" Width="104" MinWidth="104">
                         <DataGridTextColumn.ElementStyle>
                           <Style TargetType="TextBlock"><Setter Property="FontFamily" Value="{StaticResource FontMono}"/><Setter Property="FontSize" Value="11.5"/><Setter Property="Foreground" Value="{StaticResource Muted}"/></Style>
                         </DataGridTextColumn.ElementStyle>
@@ -1309,22 +1334,25 @@
                переключится сюда. -->
           <TabItem Header="Проверка файлов">
             <DockPanel Margin="24,8,24,12">
-              <StackPanel DockPanel.Dock="Top" Style="{StaticResource PageHead}">
-                <TextBlock Text="Проверка файлов" Style="{StaticResource H1}"/>
-                <TextBlock Text="Добавьте файлы или папки. Программа распакует архивы и при необходимости запросит пароль." Style="{StaticResource Sub}" Margin="0,4,0,0" TextWrapping="Wrap"/>
-              </StackPanel>
+              <ContentControl DockPanel.Dock="Top" Style="{StaticResource SkyTitle}"
+                              Tag="M8 5H22L31 14V33H9Q6 33 6 30V8Q6 5 8 5 M22 5V14H31 M3 21H34 M13 27H21">
+                <StackPanel Style="{StaticResource PageHead}">
+                  <TextBlock Text="Проверка файлов" Style="{StaticResource H1}"/>
+                  <TextBlock Text="Добавьте файлы или папки. Программа распакует архивы и при необходимости запросит пароль." Style="{StaticResource Sub}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                </StackPanel>
+              </ContentControl>
               <Border Style="{StaticResource TablePanel}">
                 <DockPanel>
                   <Border DockPanel.Dock="Top" Style="{StaticResource ToolStrip}">
-                    <Grid>
+                    <DockPanel>
+                      <Button x:Name="SbCheck" DockPanel.Dock="Right" Content="Проверить на VirusTotal" Style="{StaticResource Primary}" VerticalAlignment="Center" Margin="6,0,0,0"/>
                       <WrapPanel>
-                        <Button x:Name="SbAddFiles" Content="Выбрать файлы"/>
-                        <Button x:Name="SbAddFolder" Content="Выбрать папку"/>
-                        <Button x:Name="SbClear"     Content="Очистить" Style="{StaticResource Ghost}"/>
-                        <CheckBox x:Name="SbDeep" Content="заглядывать в архивы" IsChecked="True" Margin="12,0,0,0"/>
+                        <Button x:Name="SbAddFiles" Content="Выбрать файлы" Margin="0,3,8,3"/>
+                        <Button x:Name="SbAddFolder" Content="Выбрать папку" Margin="0,3,8,3"/>
+                        <Button x:Name="SbClear"     Content="Очистить" Style="{StaticResource Ghost}" Margin="0,3,8,3"/>
+                        <CheckBox x:Name="SbDeep" Content="заглядывать в архивы" IsChecked="True" Margin="10,3,0,3"/>
                       </WrapPanel>
-                      <Button x:Name="SbCheck" Content="Проверить на VirusTotal" Style="{StaticResource Primary}" HorizontalAlignment="Right" Margin="0"/>
-                    </Grid>
+                    </DockPanel>
                   </Border>
                   <Border DockPanel.Dock="Bottom" Style="{StaticResource Readout}">
                     <Grid>
@@ -1347,12 +1375,12 @@
                     <Border x:Name="SbListBox" Style="{StaticResource GridBox}" Visibility="Collapsed">
                       <DataGrid x:Name="SbGrid">
                         <DataGrid.Columns>
-                          <DataGridTemplateColumn Header="УРОВЕНЬ" Width="96" CellTemplate="{StaticResource SevCell}"/>
-                          <DataGridTextColumn Header="ФАЙЛ"    Binding="{Binding Display}"  Width="2*" MinWidth="180" ElementStyle="{StaticResource GridText}"/>
-                          <DataGridTextColumn Header="РАЗМЕР"  Binding="{Binding SizeText}" Width="85" ElementStyle="{StaticResource GridText}"/>
-                          <DataGridTextColumn Header="ЧТО ЭТО" Binding="{Binding KindText}" Width="135" ElementStyle="{StaticResource GridText}"/>
-                          <DataGridTextColumn Header="ПОДПИСЬ" Binding="{Binding SignText}" Width="150" ElementStyle="{StaticResource GridText}"/>
-                          <DataGridTextColumn Header="ВЕРДИКТ" Binding="{Binding Verdict}"  Width="3*" MinWidth="200" ElementStyle="{StaticResource GridText}"/>
+                          <DataGridTemplateColumn Header="УРОВЕНЬ" Width="96" MinWidth="96" CellTemplate="{StaticResource SevCell}"/>
+                          <DataGridTextColumn Header="ФАЙЛ"    Binding="{Binding Display}"  Width="2*" MinWidth="142" ElementStyle="{StaticResource GridText}"/>
+                          <DataGridTextColumn Header="РАЗМЕР"  Binding="{Binding SizeText}" Width="85" MinWidth="85" ElementStyle="{StaticResource GridText}"/>
+                          <DataGridTextColumn Header="ЧТО ЭТО" Binding="{Binding KindText}" Width="112" MinWidth="96" ElementStyle="{StaticResource GridText}"/>
+                          <DataGridTextColumn Header="ПОДПИСЬ" Binding="{Binding SignText}" Width="114" MinWidth="104" ElementStyle="{StaticResource GridText}"/>
+                          <DataGridTextColumn Header="ВЕРДИКТ" Binding="{Binding Verdict}"  Width="3*" MinWidth="164" ElementStyle="{StaticResource GridText}"/>
                         </DataGrid.Columns>
                       </DataGrid>
                     </Border>
@@ -1365,10 +1393,13 @@
           <!-- ========== МОНИТОР ========== -->
           <TabItem Header="Монитор">
             <DockPanel Margin="24,8,24,12">
-              <StackPanel DockPanel.Dock="Top" Style="{StaticResource PageHead}">
-                <TextBlock Text="Монитор" Style="{StaticResource H1}"/>
-                <TextBlock Text="Живые события: кто прямо сейчас обращается к cookie и паролям." Style="{StaticResource Sub}" Margin="0,4,0,0"/>
-              </StackPanel>
+              <ContentControl DockPanel.Dock="Top" Style="{StaticResource SkyTitle}"
+                              Tag="M2,20 H10 L15,8 L21,30 L26,15 L30,20 H36 M7 12 A15 15 0 0 1 32 10 M31 27 A15 15 0 0 1 6 27">
+                <StackPanel Style="{StaticResource PageHead}">
+                  <TextBlock Text="Монитор" Style="{StaticResource H1}"/>
+                  <TextBlock Text="Живые события: кто прямо сейчас обращается к cookie и паролям." Style="{StaticResource Sub}" Margin="0,4,0,0"/>
+                </StackPanel>
+              </ContentControl>
               <!-- Сутки по часам: столбец — час, цвет — самое серьёзное в нём -->
               <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="20,14,20,10" Margin="0,0,0,14">
                 <Grid>
@@ -1389,9 +1420,9 @@
                 <DockPanel>
                   <Border DockPanel.Dock="Top" Style="{StaticResource ToolStrip}">
                     <WrapPanel>
-                      <Button x:Name="BtnMon2" Content="Запустить монитор" Style="{StaticResource Primary}"/>
-                      <Button x:Name="BtnMonClear" Content="Очистить" Style="{StaticResource Ghost}"/>
-                      <CheckBox x:Name="ChkShowOk" Content="показывать обычные обращения браузера" Margin="12,0,0,0"/>
+                      <Button x:Name="BtnMon2" Content="Запустить монитор" Style="{StaticResource Primary}" Margin="0,3,8,3"/>
+                      <Button x:Name="BtnMonClear" Content="Очистить" Style="{StaticResource Ghost}" Margin="0,3,8,3"/>
+                      <CheckBox x:Name="ChkShowOk" Content="показывать обычные обращения браузера" Margin="10,3,0,3"/>
                     </WrapPanel>
                   </Border>
                   <Border DockPanel.Dock="Bottom" Style="{StaticResource Readout}">
@@ -1400,15 +1431,15 @@
                   <Grid>
                     <DataGrid x:Name="GridMon">
                       <DataGrid.Columns>
-                        <DataGridTextColumn Header="ВРЕМЯ"   Binding="{Binding TimeText}" Width="92">
+                        <DataGridTextColumn Header="ВРЕМЯ"   Binding="{Binding TimeText}" Width="92" MinWidth="92">
                           <DataGridTextColumn.ElementStyle>
                             <Style TargetType="TextBlock" BasedOn="{StaticResource GridText}"><Setter Property="FontFamily" Value="{StaticResource FontMono}"/><Setter Property="FontSize" Value="11.5"/><Setter Property="Foreground" Value="{StaticResource Muted}"/></Style>
                           </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
-                        <DataGridTemplateColumn Header="УРОВЕНЬ" Width="96" SortMemberPath="Order" CellTemplate="{StaticResource SevCell}"/>
-                        <DataGridTextColumn Header="ТИП"     Binding="{Binding Kind}"     Width="98" ElementStyle="{StaticResource GridText}"/>
+                        <DataGridTemplateColumn Header="УРОВЕНЬ" Width="96" MinWidth="96" SortMemberPath="Order" CellTemplate="{StaticResource SevCell}"/>
+                        <DataGridTextColumn Header="ТИП"     Binding="{Binding Kind}"     Width="98" MinWidth="98" ElementStyle="{StaticResource GridText}"/>
                         <DataGridTextColumn Header="СОБЫТИЕ" Binding="{Binding Title}"    Width="2.45*" MinWidth="245" ElementStyle="{StaticResource GridText}"/>
-                        <DataGridTextColumn Header="ПРОЦЕСС" Binding="{Binding Process}"  Width="1*" MinWidth="140">
+                        <DataGridTextColumn Header="ПРОЦЕСС" Binding="{Binding Process}"  Width="1*" MinWidth="136">
                           <DataGridTextColumn.ElementStyle>
                             <Style TargetType="TextBlock" BasedOn="{StaticResource GridText}"><Setter Property="FontFamily" Value="{StaticResource FontMono}"/><Setter Property="FontSize" Value="11.5"/></Style>
                           </DataGridTextColumn.ElementStyle>
@@ -1425,21 +1456,24 @@
           <!-- ========== НАХОДКИ ========== -->
           <TabItem Header="Находки">
             <DockPanel Margin="24,8,24,12">
-              <StackPanel DockPanel.Dock="Top" Style="{StaticResource PageHead}">
-                <TextBlock Text="Находки" Style="{StaticResource H1}"/>
-                <TextBlock Text="Итог проверки системы. Щёлкните строку — справа появится разбор." Style="{StaticResource Sub}" Margin="0,4,0,0"/>
-              </StackPanel>
+              <ContentControl DockPanel.Dock="Top" Style="{StaticResource SkyTitle}"
+                              Tag="M27,16 A11,11 0 1 1 5,16 A11,11 0 1 1 27,16 M24,24 L34,34 M16,11 V17 M16,21 v0.2">
+                <StackPanel Style="{StaticResource PageHead}">
+                  <TextBlock Text="Находки" Style="{StaticResource H1}"/>
+                  <TextBlock Text="Итог проверки системы. Щёлкните строку — справа появится разбор." Style="{StaticResource Sub}" Margin="0,4,0,0"/>
+                </StackPanel>
+              </ContentControl>
               <Border Style="{StaticResource TablePanel}">
                 <DockPanel>
                   <Border DockPanel.Dock="Top" Style="{StaticResource ToolStrip}">
                     <WrapPanel>
-                      <Button x:Name="BtnScan2" Content="Проверить систему" Style="{StaticResource Primary}"/>
-                      <Button x:Name="BtnFixAll" Content="Исправить всё" Style="{StaticResource Good}"/>
-                      <Button x:Name="BtnSaveReport" Content="Сохранить отчёт" Style="{StaticResource Ghost}"/>
+                      <Button x:Name="BtnScan2" Content="Проверить систему" Style="{StaticResource Primary}" Margin="0,3,8,3"/>
+                      <Button x:Name="BtnFixAll" Content="Исправить всё" Style="{StaticResource Good}" Margin="0,3,8,3"/>
+                      <Button x:Name="BtnSaveReport" Content="Сохранить отчёт" Style="{StaticResource Ghost}" Margin="0,3,8,3"/>
                       <!-- Галочка «только важное» оставлена скрытой: на неё
                            ссылается разбор, который показывает все строки. -->
                       <CheckBox x:Name="ChkOnlyBad" Content="только важное" IsChecked="True" Visibility="Collapsed" Width="0"/>
-                      <Border Style="{StaticResource SegGroup}">
+                      <Border Style="{StaticResource SegGroup}" Margin="0,3,0,3">
                         <StackPanel Orientation="Horizontal">
                           <RadioButton x:Name="TabFindBad"  Style="{StaticResource SegTab}" Content="Важное" IsChecked="True" GroupName="FindFilter"/>
                           <RadioButton x:Name="TabFindCrit" Style="{StaticResource SegTab}" Content="Критично" GroupName="FindFilter"/>
@@ -1460,7 +1494,7 @@
                         <Border Style="{StaticResource EmptyOrb}">
                           <TextBlock Text="&#xE721;" Style="{StaticResource Glyph}" FontSize="28" Foreground="{StaticResource Accent}"/>
                         </Border>
-                        <TextBlock x:Name="FindEmptyHead" Text="Проверки ещё не было" Style="{StaticResource H2}" HorizontalAlignment="Center" Margin="0,22,0,0"/>
+                        <TextBlock x:Name="FindEmptyHead" Text="Проверки ещё не было" Style="{StaticResource H2}" HorizontalAlignment="Center" Margin="0,14,0,0"/>
                         <TextBlock x:Name="FindEmptySub" Text="Проверка смотрит защиту, автозапуск, процессы, расширения, копии баз cookie и ещё десяток мест — около минуты. Ничего не меняет сама."
                                    Style="{StaticResource Sub}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="480" Margin="0,9,0,20"/>
                         <Button x:Name="BtnFindEmptyScan" Content="Проверить систему" Style="{StaticResource Primary}" Height="44" Padding="24,0" HorizontalAlignment="Center" Margin="0"/>
@@ -1469,8 +1503,8 @@
                     <Border Style="{StaticResource GridBox}">
                       <DataGrid x:Name="GridFind">
                         <DataGrid.Columns>
-                          <DataGridTemplateColumn Header="УРОВЕНЬ" Width="100" SortMemberPath="Order" CellTemplate="{StaticResource SevCell}"/>
-                          <DataGridTextColumn Header="РАЗДЕЛ"  Binding="{Binding Area}"     Width="150" ElementStyle="{StaticResource GridText}"/>
+                          <DataGridTemplateColumn Header="УРОВЕНЬ" Width="100" MinWidth="100" SortMemberPath="Order" CellTemplate="{StaticResource SevCell}"/>
+                          <DataGridTextColumn Header="РАЗДЕЛ"  Binding="{Binding Area}"     Width="150" MinWidth="115" ElementStyle="{StaticResource GridText}"/>
                           <DataGridTextColumn Header="НАХОДКА" Binding="{Binding Title}"    Width="*" MinWidth="250" ElementStyle="{StaticResource GridText}"/>
                         </DataGrid.Columns>
                       </DataGrid>
@@ -1484,16 +1518,19 @@
           <!-- ========== ПРОЦЕССЫ ========== -->
           <TabItem Header="Процессы">
             <DockPanel Margin="24,8,24,12">
-              <StackPanel DockPanel.Dock="Top" Style="{StaticResource PageHead}">
-                <TextBlock Text="Процессы" Style="{StaticResource H1}"/>
-                <TextBlock Text="Что сейчас запущено, кем подписано и откуда взялось." Style="{StaticResource Sub}" Margin="0,4,0,0"/>
-              </StackPanel>
+              <ContentControl DockPanel.Dock="Top" Style="{StaticResource SkyTitle}"
+                              Tag="M9,9 H29 V29 H9 Z M15 15H23V23H15Z M14 4V9 M24 4V9 M14 29V34 M24 29V34 M4 14H9 M4 24H9 M29 14H34 M29 24H34">
+                <StackPanel Style="{StaticResource PageHead}">
+                  <TextBlock Text="Процессы" Style="{StaticResource H1}"/>
+                  <TextBlock Text="Что сейчас запущено, кем подписано и откуда взялось." Style="{StaticResource Sub}" Margin="0,4,0,0"/>
+                </StackPanel>
+              </ContentControl>
               <Border Style="{StaticResource TablePanel}">
                 <DockPanel>
                   <Border DockPanel.Dock="Top" Style="{StaticResource ToolStrip}">
                     <WrapPanel>
-                      <Button x:Name="BtnProcRefresh" Content="Обновить" Style="{StaticResource Primary}"/>
-                      <CheckBox x:Name="ChkOnlyRisky" Content="только подозрительные" IsChecked="True" Margin="12,0,0,0"/>
+                      <Button x:Name="BtnProcRefresh" Content="Обновить" Style="{StaticResource Primary}" Margin="0,3,8,3"/>
+                      <CheckBox x:Name="ChkOnlyRisky" Content="только подозрительные" IsChecked="True" Margin="10,3,0,3"/>
                     </WrapPanel>
                   </Border>
                   <Border DockPanel.Dock="Bottom" Style="{StaticResource Readout}">
@@ -1502,14 +1539,14 @@
                   <Grid>
                     <DataGrid x:Name="GridProc">
                       <DataGrid.Columns>
-                        <DataGridTextColumn Header="РИСК"    Binding="{Binding Risk}"      Width="66">
+                        <DataGridTextColumn Header="РИСК"    Binding="{Binding Risk}"      Width="66" MinWidth="66">
                           <DataGridTextColumn.ElementStyle>
                             <Style TargetType="TextBlock" BasedOn="{StaticResource GridText}"><Setter Property="FontFamily" Value="{StaticResource FontMono}"/><Setter Property="FontSize" Value="11.5"/></Style>
                           </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
-                        <DataGridTemplateColumn Header="УРОВЕНЬ" Width="96" SortMemberPath="Order" CellTemplate="{StaticResource SevCell}"/>
+                        <DataGridTemplateColumn Header="УРОВЕНЬ" Width="96" MinWidth="96" SortMemberPath="Order" CellTemplate="{StaticResource SevCell}"/>
                         <DataGridTextColumn Header="ИМЯ"     Binding="{Binding Name}"      Width="1.15*" MinWidth="142" ElementStyle="{StaticResource GridText}"/>
-                        <DataGridTextColumn Header="PID"     Binding="{Binding Id}"        Width="70">
+                        <DataGridTextColumn Header="PID"     Binding="{Binding Id}"        Width="70" MinWidth="70">
                           <DataGridTextColumn.ElementStyle>
                             <Style TargetType="TextBlock" BasedOn="{StaticResource GridText}"><Setter Property="FontFamily" Value="{StaticResource FontMono}"/><Setter Property="FontSize" Value="11.5"/><Setter Property="Foreground" Value="{StaticResource Muted}"/></Style>
                           </DataGridTextColumn.ElementStyle>
@@ -1532,17 +1569,20 @@
           <!-- ========== РАСШИРЕНИЯ ========== -->
           <TabItem Header="Расширения">
             <DockPanel Margin="24,8,24,12">
-              <StackPanel DockPanel.Dock="Top" Style="{StaticResource PageHead}">
-                <TextBlock Text="Расширения браузеров" Style="{StaticResource H1}"/>
-                <TextBlock Text="Расширение с правом читать все сайты видит ваши сессии так же, как вы." Style="{StaticResource Sub}" Margin="0,4,0,0"/>
-              </StackPanel>
+              <ContentControl DockPanel.Dock="Top" Style="{StaticResource SkyTitle}"
+                              Tag="M6 7H14 A5 5 0 1 1 24 7H31V15 A5 5 0 1 0 31 25V32H23 A5 5 0 1 0 13 32H6V24 A5 5 0 1 0 6 14 Z">
+                <StackPanel Style="{StaticResource PageHead}">
+                  <TextBlock Text="Расширения браузеров" Style="{StaticResource H1}"/>
+                  <TextBlock Text="Расширение с правом читать все сайты видит ваши сессии так же, как вы." Style="{StaticResource Sub}" Margin="0,4,0,0"/>
+                </StackPanel>
+              </ContentControl>
               <Border Style="{StaticResource TablePanel}">
                 <DockPanel>
                   <Border DockPanel.Dock="Top" Style="{StaticResource ToolStrip}">
                     <WrapPanel>
-                      <Button x:Name="BtnExtRefresh" Content="Обновить" Style="{StaticResource Primary}"/>
-                      <Button x:Name="BtnExtVerify" Content="Перепроверить в магазине"/>
-                      <Button x:Name="BtnExtStore" Content="Открыть в магазине" Style="{StaticResource Ghost}"/>
+                      <Button x:Name="BtnExtRefresh" Content="Обновить" Style="{StaticResource Primary}" Margin="0,3,8,3"/>
+                      <Button x:Name="BtnExtVerify" Content="Перепроверить в магазине" Margin="0,3,8,3"/>
+                      <Button x:Name="BtnExtStore" Content="Открыть в магазине" Style="{StaticResource Ghost}" Margin="0,3,8,3"/>
                     </WrapPanel>
                   </Border>
                   <Border DockPanel.Dock="Bottom" Style="{StaticResource Readout}">
@@ -1551,8 +1591,8 @@
                   <Grid>
                     <DataGrid x:Name="GridExt">
                       <DataGrid.Columns>
-                        <DataGridTemplateColumn Header="УРОВЕНЬ" Width="96" SortMemberPath="Order" CellTemplate="{StaticResource SevCell}"/>
-                        <DataGridTextColumn Header="БРАУЗЕР"  Binding="{Binding Browser}"  Width="95" ElementStyle="{StaticResource GridText}"/>
+                        <DataGridTemplateColumn Header="УРОВЕНЬ" Width="96" MinWidth="96" SortMemberPath="Order" CellTemplate="{StaticResource SevCell}"/>
+                        <DataGridTextColumn Header="БРАУЗЕР"  Binding="{Binding Browser}"  Width="95" MinWidth="95" ElementStyle="{StaticResource GridText}"/>
                         <DataGridTextColumn Header="НАЗВАНИЕ" Binding="{Binding Name}"     Width="1.1*" MinWidth="134" ElementStyle="{StaticResource GridText}"/>
                         <DataGridTextColumn Header="ПРАВА"    Binding="{Binding Perms}"    Width="1.3*" MinWidth="145" ElementStyle="{StaticResource GridText}"/>
                         <DataGridTextColumn Header="ПЕРЕПРОВЕРКА" Binding="{Binding Verify}" Width="1.1*" MinWidth="142" ElementStyle="{StaticResource GridText}"/>
@@ -1568,15 +1608,18 @@
           <!-- ========== АВТОЗАПУСК ========== -->
           <TabItem Header="Автозапуск">
             <DockPanel Margin="24,8,24,12">
-              <StackPanel DockPanel.Dock="Top" Style="{StaticResource PageHead}">
-                <TextBlock Text="Автозапуск" Style="{StaticResource H1}"/>
-                <TextBlock Text="Реестр, папки автозагрузки, задачи планировщика и службы." Style="{StaticResource Sub}" Margin="0,4,0,0"/>
-              </StackPanel>
+              <ContentControl DockPanel.Dock="Top" Style="{StaticResource SkyTitle}"
+                              Tag="M19 3V18 M11 8A14 14 0 1 0 27 8">
+                <StackPanel Style="{StaticResource PageHead}">
+                  <TextBlock Text="Автозапуск" Style="{StaticResource H1}"/>
+                  <TextBlock Text="Реестр, папки автозагрузки, задачи планировщика и службы." Style="{StaticResource Sub}" Margin="0,4,0,0"/>
+                </StackPanel>
+              </ContentControl>
               <Border Style="{StaticResource TablePanel}">
                 <DockPanel>
                   <Border DockPanel.Dock="Top" Style="{StaticResource ToolStrip}">
                     <WrapPanel>
-                      <Button x:Name="BtnAutoRefresh" Content="Обновить" Style="{StaticResource Primary}"/>
+                      <Button x:Name="BtnAutoRefresh" Content="Обновить" Style="{StaticResource Primary}" Margin="0,3,8,3"/>
                     </WrapPanel>
                   </Border>
                   <Border DockPanel.Dock="Bottom" Style="{StaticResource Readout}">
@@ -1585,8 +1628,8 @@
                   <Grid>
                     <DataGrid x:Name="GridAuto">
                       <DataGrid.Columns>
-                        <DataGridTemplateColumn Header="УРОВЕНЬ" Width="96" SortMemberPath="Order" CellTemplate="{StaticResource SevCell}"/>
-                        <DataGridTextColumn Header="ТИП"     Binding="{Binding Kind}"     Width="150" ElementStyle="{StaticResource GridText}"/>
+                        <DataGridTemplateColumn Header="УРОВЕНЬ" Width="96" MinWidth="96" SortMemberPath="Order" CellTemplate="{StaticResource SevCell}"/>
+                        <DataGridTextColumn Header="ТИП"     Binding="{Binding Kind}"     Width="150" MinWidth="115" ElementStyle="{StaticResource GridText}"/>
                         <DataGridTextColumn Header="ИМЯ"     Binding="{Binding Name}"     Width="1*" MinWidth="140" ElementStyle="{StaticResource GridText}"/>
                         <DataGridTextColumn Header="КОМАНДА" Binding="{Binding Command}"  Width="2*" MinWidth="210">
                           <DataGridTextColumn.ElementStyle>
@@ -1605,16 +1648,19 @@
           <!-- ========== ЗАПУСКИ ========== -->
           <TabItem Header="Запуски">
             <DockPanel Margin="24,8,24,12">
-              <StackPanel DockPanel.Dock="Top" Style="{StaticResource PageHead}">
-                <TextBlock Text="История запусков" Style="{StaticResource H1}"/>
-                <TextBlock Text="Что запускалось за последние часы и кто это запустил." Style="{StaticResource Sub}" Margin="0,4,0,0"/>
-              </StackPanel>
+              <ContentControl DockPanel.Dock="Top" Style="{StaticResource SkyTitle}"
+                              Tag="M5 18A14 14 0 1 1 9 29 M5 10V18H13 M19 11V20L25 24">
+                <StackPanel Style="{StaticResource PageHead}">
+                  <TextBlock Text="История запусков" Style="{StaticResource H1}"/>
+                  <TextBlock Text="Что запускалось за последние часы и кто это запустил." Style="{StaticResource Sub}" Margin="0,4,0,0"/>
+                </StackPanel>
+              </ContentControl>
               <Border Style="{StaticResource TablePanel}">
                 <DockPanel>
                   <Border DockPanel.Dock="Top" Style="{StaticResource ToolStrip}">
                     <WrapPanel>
-                      <Button x:Name="BtnRunRefresh" Content="Обновить" Style="{StaticResource Primary}"/>
-                      <CheckBox x:Name="ChkRunOnlyBad" Content="только необычные" Margin="12,0,0,0"/>
+                      <Button x:Name="BtnRunRefresh" Content="Обновить" Style="{StaticResource Primary}" Margin="0,3,8,3"/>
+                      <CheckBox x:Name="ChkRunOnlyBad" Content="только необычные" Margin="10,3,0,3"/>
                     </WrapPanel>
                   </Border>
                   <Border DockPanel.Dock="Bottom" Style="{StaticResource Readout}">
@@ -1623,12 +1669,12 @@
                   <Grid>
                     <DataGrid x:Name="GridRun">
                       <DataGrid.Columns>
-                        <DataGridTextColumn Header="ВРЕМЯ"       Binding="{Binding TimeText}" Width="92">
+                        <DataGridTextColumn Header="ВРЕМЯ"       Binding="{Binding TimeText}" Width="92" MinWidth="92">
                           <DataGridTextColumn.ElementStyle>
                             <Style TargetType="TextBlock" BasedOn="{StaticResource GridText}"><Setter Property="FontFamily" Value="{StaticResource FontMono}"/><Setter Property="FontSize" Value="11.5"/><Setter Property="Foreground" Value="{StaticResource Muted}"/></Style>
                           </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
-                        <DataGridTemplateColumn Header="УРОВЕНЬ" Width="96" SortMemberPath="Order" CellTemplate="{StaticResource SevCell}"/>
+                        <DataGridTemplateColumn Header="УРОВЕНЬ" Width="96" MinWidth="96" SortMemberPath="Order" CellTemplate="{StaticResource SevCell}"/>
                         <DataGridTextColumn Header="ПРОГРАММА"   Binding="{Binding Name}"     Width="1*" MinWidth="140" ElementStyle="{StaticResource GridText}"/>
                         <DataGridTextColumn Header="ЗАПУЩЕНА ИЗ" Binding="{Binding Parent}"   Width="1*" MinWidth="132" ElementStyle="{StaticResource GridText}"/>
                         <DataGridTextColumn Header="КОМАНДА"     Binding="{Binding Command}"  Width="1.4*" MinWidth="168">
@@ -1648,19 +1694,21 @@
           <!-- ========== КАРАНТИН ========== -->
           <TabItem Header="Карантин">
             <DockPanel Margin="24,8,24,12">
-              <StackPanel DockPanel.Dock="Top" Style="{StaticResource PageHead}">
-                <TextBlock Text="Карантин" Style="{StaticResource H1}"/>
-                <TextBlock Text="Здесь хранятся изолированные файлы. Выберите файл, чтобы восстановить его или удалить навсегда." Style="{StaticResource Sub}" Margin="0,4,0,0"/>
-              </StackPanel>
+              <ContentControl DockPanel.Dock="Top" Style="{StaticResource SkyTitle}"
+                              Tag="M4 11L19 4 34 11 19 18Z M4 11V27L19 34 34 27V11 M19 18V34 M11 8L26 15V22">
+                <StackPanel Style="{StaticResource PageHead}">
+                  <TextBlock Text="Карантин" Style="{StaticResource H1}"/>
+                  <TextBlock Text="Здесь хранятся изолированные файлы. Выберите файл, чтобы восстановить его или удалить навсегда." Style="{StaticResource Sub}" Margin="0,4,0,0"/>
+                </StackPanel>
+              </ContentControl>
               <Border Style="{StaticResource TablePanel}">
                 <DockPanel>
                   <Border DockPanel.Dock="Top" Style="{StaticResource ToolStrip}">
                     <WrapPanel>
-                      <Button x:Name="BtnQuarRefresh" Content="Обновить" Style="{StaticResource Primary}"/>
-                      <Button x:Name="BtnQuarRestore" Content="Восстановить"/>
-                      <Button x:Name="BtnQuarFolder"  Content="Папка карантина" Style="{StaticResource Ghost}"/>
-                      <Border Style="{StaticResource ToolSep}"/>
-                      <Button x:Name="BtnQuarDelete"  Content="Удалить насовсем" Style="{StaticResource Danger}"/>
+                      <Button x:Name="BtnQuarRefresh" Content="Обновить" Style="{StaticResource Primary}" Margin="0,3,8,3"/>
+                      <Button x:Name="BtnQuarRestore" Content="Восстановить" Margin="0,3,8,3"/>
+                      <Button x:Name="BtnQuarFolder"  Content="Папка карантина" Style="{StaticResource Ghost}" Margin="0,3,8,3"/>
+                      <Button x:Name="BtnQuarDelete" Margin="12,3,0,3" Content="Удалить насовсем" Style="{StaticResource Danger}"/>
                     </WrapPanel>
                   </Border>
                   <Border DockPanel.Dock="Bottom" Style="{StaticResource Readout}">
@@ -1669,7 +1717,7 @@
                   <Grid>
                     <DataGrid x:Name="GridQuar">
                       <DataGrid.Columns>
-                        <DataGridTextColumn Header="В КАРАНТИНЕ С" Binding="{Binding QuarantinedText}" Width="150">
+                        <DataGridTextColumn Header="В КАРАНТИНЕ С" Binding="{Binding QuarantinedText}" Width="158" MinWidth="135">
                           <DataGridTextColumn.ElementStyle>
                             <Style TargetType="TextBlock" BasedOn="{StaticResource GridText}"><Setter Property="FontFamily" Value="{StaticResource FontMono}"/><Setter Property="FontSize" Value="11.5"/><Setter Property="Foreground" Value="{StaticResource Muted}"/></Style>
                           </DataGridTextColumn.ElementStyle>
@@ -1693,16 +1741,19 @@
           <!-- ========== ДОВЕРЕННЫЕ ========== -->
           <TabItem Header="Доверенные">
             <DockPanel Margin="24,8,24,12">
-              <StackPanel DockPanel.Dock="Top" Style="{StaticResource PageHead}">
-                <TextBlock Text="Доверенные" Style="{StaticResource H1}"/>
-                <TextBlock Text="Проверьте, на какие файлы и программы распространяется каждое исключение." Style="{StaticResource Sub}" Margin="0,4,0,0"/>
-              </StackPanel>
+              <ContentControl DockPanel.Dock="Top" Style="{StaticResource SkyTitle}"
+                              Tag="M7 6H31V25L19 34 7 25Z M12 18L17 23 26 13">
+                <StackPanel Style="{StaticResource PageHead}">
+                  <TextBlock Text="Доверенные" Style="{StaticResource H1}"/>
+                  <TextBlock Text="Проверьте, на какие файлы и программы распространяется каждое исключение." Style="{StaticResource Sub}" Margin="0,4,0,0"/>
+                </StackPanel>
+              </ContentControl>
               <Border Style="{StaticResource TablePanel}">
                 <DockPanel>
                   <Border DockPanel.Dock="Top" Style="{StaticResource ToolStrip}">
                     <WrapPanel>
-                      <Button x:Name="BtnTrustRefresh" Content="Обновить" Style="{StaticResource Primary}"/>
-                      <Button x:Name="BtnTrustRevoke" Content="Снять доверие" Style="{StaticResource Danger}"/>
+                      <Button x:Name="BtnTrustRefresh" Content="Обновить" Style="{StaticResource Primary}" Margin="0,3,8,3"/>
+                      <Button x:Name="BtnTrustRevoke" Content="Снять доверие" Style="{StaticResource Danger}" Margin="0,3,8,3"/>
                     </WrapPanel>
                   </Border>
                   <Border DockPanel.Dock="Bottom" Style="{StaticResource Readout}">
@@ -1715,7 +1766,7 @@
                         <DataGridTextColumn Header="НАЗВАНИЕ"     Binding="{Binding Name}"      Width="1.15*" MinWidth="120" ElementStyle="{StaticResource GridText}"/>
                         <DataGridTextColumn Header="ДЕЙСТВУЕТ НА" Binding="{Binding Covers}"    Width="1.5*" MinWidth="150" ElementStyle="{StaticResource GridText}"/>
                         <DataGridTextColumn Header="ПРИЧИНА"      Binding="{Binding Note}"      Width="1.1*" MinWidth="120" ElementStyle="{StaticResource GridText}"/>
-                        <DataGridTextColumn Header="ДОБАВЛЕНО"    Binding="{Binding AddedText}" Width="140">
+                        <DataGridTextColumn Header="ДОБАВЛЕНО"    Binding="{Binding AddedText}" Width="140" MinWidth="115">
                           <DataGridTextColumn.ElementStyle>
                             <Style TargetType="TextBlock" BasedOn="{StaticResource GridText}"><Setter Property="FontFamily" Value="{StaticResource FontMono}"/><Setter Property="FontSize" Value="11.5"/><Setter Property="Foreground" Value="{StaticResource Muted}"/></Style>
                           </DataGridTextColumn.ElementStyle>
@@ -1732,19 +1783,22 @@
           <!-- ========== ЖУРНАЛ ========== -->
           <TabItem Header="Журнал">
             <DockPanel Margin="24,8,24,12">
-              <StackPanel DockPanel.Dock="Top" Style="{StaticResource PageHead}">
-                <TextBlock Text="Журнал" Style="{StaticResource H1}"/>
-                <TextBlock Text="Что программа делала и когда." Style="{StaticResource Sub}" Margin="0,4,0,0"/>
-              </StackPanel>
+              <ContentControl DockPanel.Dock="Top" Style="{StaticResource SkyTitle}"
+                              Tag="M10 5H30Q33 5 33 8V30Q33 33 30 33H10Z M6 11H13 M6 19H13 M6 27H13 M18 14H27 M18 20H25">
+                <StackPanel Style="{StaticResource PageHead}">
+                  <TextBlock Text="Журнал" Style="{StaticResource H1}"/>
+                  <TextBlock Text="Что программа делала и когда." Style="{StaticResource Sub}" Margin="0,4,0,0"/>
+                </StackPanel>
+              </ContentControl>
               <Border Style="{StaticResource TablePanel}">
                 <DockPanel>
                   <Border DockPanel.Dock="Top" Style="{StaticResource ToolStrip}">
                     <StackPanel Orientation="Horizontal">
-                      <Button x:Name="BtnLogRefresh" Content="Обновить" Style="{StaticResource Primary}"/>
-                      <Button x:Name="BtnLogFolder" Content="Папка журналов" Style="{StaticResource Ghost}"/>
+                      <Button x:Name="BtnLogRefresh" Content="Обновить" Style="{StaticResource Primary}" Margin="0,3,8,3"/>
+                      <Button x:Name="BtnLogFolder" Content="Папка журналов" Style="{StaticResource Ghost}" Margin="0,3,8,3"/>
                     </StackPanel>
                   </Border>
-                  <TextBox x:Name="LogBox" Style="{StaticResource Mono}" VerticalScrollBarVisibility="Auto" Background="Transparent"
+                  <TextBox x:Name="LogBox" Style="{StaticResource Mono}" Padding="4" VerticalScrollBarVisibility="Auto" Background="Transparent"
                            BorderThickness="0" Margin="14,10,14,14" HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap"/>
                 </DockPanel>
               </Border>
@@ -1756,16 +1810,19 @@
                (lib\Network.ps1), а справа, в разборе, — что сказала каждая. -->
           <TabItem Header="Сеть">
             <DockPanel Margin="24,8,24,12">
-              <StackPanel DockPanel.Dock="Top" Style="{StaticResource PageHead}">
-                <TextBlock Text="Сеть" Style="{StaticResource H1}"/>
-                <TextBlock Text="Куда подключаются программы и какие из десяти проверок они не прошли." Style="{StaticResource Sub}" Margin="0,4,0,0" TextWrapping="Wrap"/>
-              </StackPanel>
+              <ContentControl DockPanel.Dock="Top" Style="{StaticResource SkyTitle}"
+                              Tag="M34 19 A15 15 0 1 1 4 19 A15 15 0 1 1 34 19 M4 19H34 M19 4C10 10 10 28 19 34 C28 28 28 10 19 4Z M8 10Q19 15 30 10 M8 28Q19 23 30 28">
+                <StackPanel Style="{StaticResource PageHead}">
+                  <TextBlock Text="Сеть" Style="{StaticResource H1}"/>
+                  <TextBlock Text="Куда подключаются программы и какие из десяти проверок они не прошли." Style="{StaticResource Sub}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                </StackPanel>
+              </ContentControl>
               <Border Style="{StaticResource TablePanel}">
                 <DockPanel>
                   <Border DockPanel.Dock="Top" Style="{StaticResource ToolStrip}">
                     <WrapPanel>
-                      <Button x:Name="BtnNetRefresh" Content="Обновить" Style="{StaticResource Primary}"/>
-                      <CheckBox x:Name="ChkNetOnlyBad" Content="только требующие внимания" Margin="12,0,0,0"/>
+                      <Button x:Name="BtnNetRefresh" Content="Обновить" Style="{StaticResource Primary}" Margin="0,3,8,3"/>
+                      <CheckBox x:Name="ChkNetOnlyBad" Content="только требующие внимания" Margin="10,3,0,3"/>
                     </WrapPanel>
                   </Border>
                   <Border DockPanel.Dock="Bottom" Style="{StaticResource Readout}">
@@ -1774,10 +1831,10 @@
                   <Grid>
                     <DataGrid x:Name="GridNet">
                       <DataGrid.Columns>
-                        <DataGridTemplateColumn Header="ВЕРДИКТ" Width="104" SortMemberPath="Order" CellTemplate="{StaticResource SevCell}"/>
+                        <DataGridTemplateColumn Header="ВЕРДИКТ" Width="104" MinWidth="104" SortMemberPath="Order" CellTemplate="{StaticResource SevCell}"/>
                         <DataGridTextColumn Header="ПРОГРАММА" Binding="{Binding Process}" Width="1*" MinWidth="128" ElementStyle="{StaticResource GridText}"/>
                         <DataGridTextColumn Header="КУДА" Binding="{Binding Where}" Width="1.55*" MinWidth="168" ElementStyle="{StaticResource GridText}"/>
-                        <DataGridTextColumn Header="ТОЧКИ" Binding="{Binding Score}" Width="80" SortMemberPath="Passed">
+                        <DataGridTextColumn Header="ТОЧКИ" Binding="{Binding Score}" Width="80" MinWidth="80" SortMemberPath="Passed">
                           <DataGridTextColumn.ElementStyle>
                             <Style TargetType="TextBlock" BasedOn="{StaticResource GridText}"><Setter Property="FontFamily" Value="{StaticResource FontMono}"/><Setter Property="FontSize" Value="11.5"/></Style>
                           </DataGridTextColumn.ElementStyle>
@@ -1801,16 +1858,19 @@
                (lib\AppData.ps1). -->
           <TabItem Header="AppData">
             <DockPanel Margin="24,8,24,12">
-              <StackPanel DockPanel.Dock="Top" Style="{StaticResource PageHead}">
-                <TextBlock Text="AppData" Style="{StaticResource H1}"/>
-                <TextBlock Text="Узнайте, каким программам принадлежат папки и что запускается вместе с Windows." Style="{StaticResource Sub}" Margin="0,4,0,0" TextWrapping="Wrap"/>
-              </StackPanel>
+              <ContentControl DockPanel.Dock="Top" Style="{StaticResource SkyTitle}"
+                              Tag="M4 30V8Q4 6 6 6H15L20 11H31Q34 11 34 14V30Q34 32 32 32H6Q4 32 4 30 M4 16H34 M11 26H20">
+                <StackPanel Style="{StaticResource PageHead}">
+                  <TextBlock Text="AppData" Style="{StaticResource H1}"/>
+                  <TextBlock Text="Узнайте, каким программам принадлежат папки и что запускается вместе с Windows." Style="{StaticResource Sub}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                </StackPanel>
+              </ContentControl>
               <Border Style="{StaticResource TablePanel}">
                 <DockPanel>
                   <Border DockPanel.Dock="Top" Style="{StaticResource ToolStrip}">
                     <WrapPanel>
-                      <Button x:Name="BtnAppRefresh" Content="Разложить" Style="{StaticResource Primary}"/>
-                      <CheckBox x:Name="ChkAppOnlyMarked" Content="только с отметками" Margin="12,0,0,0"/>
+                      <Button x:Name="BtnAppRefresh" Content="Разложить" Style="{StaticResource Primary}" Margin="0,3,8,3"/>
+                      <CheckBox x:Name="ChkAppOnlyMarked" Content="только с отметками" Margin="10,3,0,3"/>
                     </WrapPanel>
                   </Border>
                   <Border DockPanel.Dock="Bottom" Style="{StaticResource Readout}">
@@ -1819,16 +1879,16 @@
                   <Grid>
                     <DataGrid x:Name="GridApp">
                       <DataGrid.Columns>
-                        <DataGridTemplateColumn Header="УРОВЕНЬ" Width="96" SortMemberPath="Order" CellTemplate="{StaticResource SevCell}"/>
+                        <DataGridTemplateColumn Header="УРОВЕНЬ" Width="96" MinWidth="96" SortMemberPath="Order" CellTemplate="{StaticResource SevCell}"/>
                         <DataGridTextColumn Header="ПАПКА" Binding="{Binding Name}" Width="1*" MinWidth="114" ElementStyle="{StaticResource GridText}"/>
-                        <DataGridTextColumn Header="ГДЕ" Binding="{Binding Root}" Width="90" ElementStyle="{StaticResource GridText}"/>
+                        <DataGridTextColumn Header="ГДЕ" Binding="{Binding Root}" Width="90" MinWidth="90" ElementStyle="{StaticResource GridText}"/>
                         <DataGridTextColumn Header="ЧЬЯ" Binding="{Binding Owner}" Width="1*" MinWidth="128" ElementStyle="{StaticResource GridText}"/>
-                        <DataGridTextColumn Header="РАЗМЕР" Binding="{Binding Size}" Width="90" SortMemberPath="Bytes">
+                        <DataGridTextColumn Header="РАЗМЕР" Binding="{Binding Size}" Width="90" MinWidth="90" SortMemberPath="Bytes">
                           <DataGridTextColumn.ElementStyle>
                             <Style TargetType="TextBlock" BasedOn="{StaticResource GridText}"><Setter Property="FontFamily" Value="{StaticResource FontMono}"/><Setter Property="FontSize" Value="11.5"/></Style>
                           </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
-                        <DataGridTextColumn Header="ПРОГРАММ" Binding="{Binding Exe}" Width="90">
+                        <DataGridTextColumn Header="ПРОГРАММ" Binding="{Binding Exe}" Width="90" MinWidth="90">
                           <DataGridTextColumn.ElementStyle>
                             <Style TargetType="TextBlock" BasedOn="{StaticResource GridText}"><Setter Property="FontFamily" Value="{StaticResource FontMono}"/><Setter Property="FontSize" Value="11.5"/></Style>
                           </DataGridTextColumn.ElementStyle>
@@ -1854,12 +1914,15 @@
                  оставляем доступ ко всем кнопкам через прокрутку. -->
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
               <Grid Width="{Binding ViewportWidth, RelativeSource={RelativeSource AncestorType=ScrollViewer}}" MinWidth="724">
-              <StackPanel Margin="24,14,24,32" MaxWidth="1240">
-                <StackPanel Style="{StaticResource PageHead}">
-                  <TextBlock Text="Параметры" Style="{StaticResource H1}"/>
-                  <TextBlock Text="Всё, что настраивается один раз и дальше работает само. Язык и масштаб окна запоминаются для вас лично и без прав администратора."
-                             Style="{StaticResource Sub}" MaxWidth="720" HorizontalAlignment="Left" Margin="0,6,0,0"/>
-                </StackPanel>
+              <StackPanel Margin="24,8,24,32" MaxWidth="1240">
+                <ContentControl Style="{StaticResource SkyTitle}"
+                                Tag="M5 9H13 M21 9H33 M5 19H20 M28 19H33 M5 29H9 M17 29H33 M21 9A4 4 0 1 1 13 9A4 4 0 1 1 21 9 M28 19A4 4 0 1 1 20 19A4 4 0 1 1 28 19 M17 29A4 4 0 1 1 9 29A4 4 0 1 1 17 29">
+                  <StackPanel Style="{StaticResource PageHead}">
+                    <TextBlock Text="Параметры" Style="{StaticResource H1}"/>
+                    <TextBlock Text="Всё, что настраивается один раз и дальше работает само. Язык и масштаб окна запоминаются для вас лично и без прав администратора."
+                               Style="{StaticResource Sub}" MaxWidth="720" HorizontalAlignment="Left" Margin="0,6,0,0"/>
+                  </StackPanel>
+                </ContentControl>
                 <StackPanel Orientation="Horizontal" Margin="4,0,0,8">
                   <TextBlock Text="&#xE83D;" Style="{StaticResource SetSectionIcon}"/>
                   <TextBlock Text="ЗАЩИТА" Style="{StaticResource GroupLabel}" VerticalAlignment="Center" Margin="0"/>
@@ -2055,16 +2118,15 @@
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="1000*" MaxWidth="1000"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="1*"/>
                   </Grid.ColumnDefinitions>
-                <StackPanel Margin="0,14,0,0">
-                  <StackPanel Style="{StaticResource PageHead}">
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                      <Border Style="{StaticResource KickerBar}"/>
-                      <TextBlock Text="НАСТРОЙКА" Style="{StaticResource Kicker}"/>
+                <StackPanel Margin="0,8,0,0">
+                  <ContentControl Style="{StaticResource SkyTitle}"
+                                  Tag="M4 8L34 4V34L4 30Z M17 6.5V31.5 M4 19H34">
+                    <StackPanel Style="{StaticResource PageHead}">
+                      <TextBlock Text="Windows без лишнего" Style="{StaticResource H1}" TextWrapping="Wrap"/>
+                      <TextBlock Text="Телеметрия, реклама, ИИ, лишние службы и приложения. Каждый переключатель возвращается обратно одним щелчком."
+                                 Style="{StaticResource Sub}" MaxWidth="680" HorizontalAlignment="Left" Margin="0,6,0,0"/>
                     </StackPanel>
-                    <TextBlock Text="Windows без лишнего" Style="{StaticResource H1}" TextWrapping="Wrap"/>
-                    <TextBlock Text="Телеметрия, реклама, ИИ, лишние службы и приложения. Каждый переключатель возвращается обратно одним щелчком."
-                               Style="{StaticResource Sub}" MaxWidth="680" HorizontalAlignment="Left" Margin="0,6,0,0"/>
-                  </StackPanel>
+                  </ContentControl>
                   <Border Style="{StaticResource Card}" CornerRadius="20" Padding="18,12" Margin="0,0,0,14">
                     <Grid>
                       <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>

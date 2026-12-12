@@ -41,8 +41,8 @@ $script:CgPartTitle = @{
 
 # Смысловые цвета — те же строки, что в теме (ui\Theme.xaml)
 $script:CgColor = @{
-    Ok = '#36EBA6'; Warn = '#FFB648'; Crit = '#FF4F7B'; Note = '#6BB6FF'; Muted = '#6D7493'
-    Text = '#EEF0FB'; Dim = '#A9AFC9'; Accent = '#8E7CFF'; Line = '#1FA4B0FF'; Strong = '#33A4B0FF'
+    Ok = '#36EBA6'; Warn = '#FFB648'; Crit = '#FF4F7B'; Note = '#6BB6FF'; Muted = '#A2B0D1'
+    Text = '#F1F3FF'; Dim = '#BCC7E4'; Accent = '#B4A7FF'; Line = '#2BABC0FF'; Strong = '#4FB1BFFF'
 }
 
 function New-CgBrush {
