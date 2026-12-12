@@ -113,33 +113,46 @@
       <Setter Property="FontSize" Value="14.5"/>
     </Style>
 
-    <!-- Строка параметров. Слева — что это, посередине — состояние,
-         справа — одна кнопка одной ширины и «⋯»: кнопка всегда в
-         одном месте, глаз не ищет её по строке. -->
+    <!-- Фон наведения и фокуса рисует сама строка. 20 минус рамка в
+         один пиксель и отступ в пять дают радиус строки 14. Разделитель
+         лежит отдельно и до скруглённых углов не доходит. -->
     <Style x:Key="SetRow" TargetType="Border">
-      <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
-      <Setter Property="BorderThickness" Value="0,0,0,1"/>
-      <Setter Property="Padding" Value="24,18"/>
-      <Setter Property="MinHeight" Value="80"/>
+      <Setter Property="CornerRadius" Value="14"/>
+      <Setter Property="Padding" Value="14,12"/>
+      <Setter Property="MinHeight" Value="68"/>
       <Setter Property="Background" Value="Transparent"/>
       <Style.Triggers>
         <Trigger Property="IsMouseOver" Value="True">
-          <Setter Property="Background" Value="#08FFFFFF"/>
+          <Setter Property="Background" Value="{StaticResource HoverBg}"/>
+        </Trigger>
+        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+          <Setter Property="Background" Value="#14C2B8FF"/>
         </Trigger>
       </Style.Triggers>
     </Style>
     <Style x:Key="SetGroup" TargetType="Border" BasedOn="{StaticResource Glass}">
       <Setter Property="CornerRadius" Value="20"/>
-      <Setter Property="ClipToBounds" Value="False"/>
+      <Setter Property="Padding" Value="5"/>
+    </Style>
+    <Style x:Key="SetLine" TargetType="Border">
+      <Setter Property="Height" Value="1"/>
+      <Setter Property="Background" Value="{StaticResource Line}"/>
+      <Setter Property="Margin" Value="14,1"/>
+    </Style>
+    <Style x:Key="SetSectionIcon" TargetType="TextBlock" BasedOn="{StaticResource Glyph}">
+      <Setter Property="Foreground" Value="{StaticResource AccentHi}"/>
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="Margin" Value="0,0,9,0"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
     <Style x:Key="SetState" TargetType="TextBlock">
-      <Setter Property="FontFamily" Value="{StaticResource FontMono}"/>
-      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontFamily" Value="{StaticResource FontBody}"/>
+      <Setter Property="FontSize" Value="13"/>
       <Setter Property="Foreground" Value="{StaticResource TextDim}"/>
       <Setter Property="TextWrapping" Value="Wrap"/>
       <Setter Property="LineHeight" Value="18"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
-      <Setter Property="Margin" Value="0,0,20,0"/>
+      <Setter Property="Margin" Value="4,0,16,0"/>
     </Style>
     <Style x:Key="SetBtn" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
       <Setter Property="Height" Value="38"/>
@@ -148,6 +161,7 @@
       <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
     <Style x:Key="MoreBtn" TargetType="Button" BasedOn="{StaticResource IconBtn}">
+      <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
       <Setter Property="Width" Value="38"/>
       <Setter Property="Height" Value="38"/>
       <Setter Property="Margin" Value="0"/>
@@ -157,10 +171,10 @@
     </Style>
     <!-- плита части автозащиты (собирает Update-CgAutoUi) -->
     <Style x:Key="PartTile" TargetType="Border" BasedOn="{StaticResource Card}">
-      <Setter Property="Padding" Value="20,18"/>
+      <Setter Property="Padding" Value="16,14"/>
       <Setter Property="Margin" Value="0,0,12,12"/>
-      <Setter Property="MinHeight" Value="132"/>
-      <Setter Property="CornerRadius" Value="18"/>
+      <Setter Property="MinHeight" Value="116"/>
+      <Setter Property="CornerRadius" Value="16"/>
     </Style>
 
     <Style x:Key="PageHead" TargetType="StackPanel">
@@ -242,7 +256,7 @@
          кроме переключателя и кнопки действия кнопок в строке нет. -->
     <Style x:Key="WinGroupGlyph" TargetType="TextBlock" BasedOn="{StaticResource Glyph}">
       <Setter Property="Text" Value="&#xE713;"/>
-      <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+      <Setter Property="Foreground" Value="{StaticResource AccentHi}"/>
       <Style.Triggers>
         <DataTrigger Binding="{Binding Key}" Value="privacy"><Setter Property="Text" Value="&#xE72E;"/></DataTrigger>
         <DataTrigger Binding="{Binding Key}" Value="ads"><Setter Property="Text" Value="&#xE789;"/></DataTrigger>
@@ -259,7 +273,7 @@
     </Style>
     <!-- метка в строке настройки: «рекомендуем», «осторожно», «после перезагрузки» -->
     <Style x:Key="WinTag" TargetType="Border">
-      <Setter Property="CornerRadius" Value="9"/>
+      <Setter Property="CornerRadius" Value="8"/>
       <Setter Property="Padding" Value="8,1,8,2"/>
       <Setter Property="Margin" Value="0,2,6,2"/>
       <Setter Property="BorderThickness" Value="1"/>
@@ -276,12 +290,12 @@
 
     <!-- строка настройки -->
     <DataTemplate x:Key="WinRowTpl">
-      <Border x:Name="row" CornerRadius="14" Padding="16,13,14,13" Margin="0,0,0,2" Background="Transparent">
+      <Border x:Name="row" CornerRadius="14" Padding="14,12" Margin="0,1" Background="Transparent">
         <Grid>
           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
           <StackPanel>
             <WrapPanel>
-              <TextBlock Text="{Binding Title}" FontFamily="{StaticResource FontBody}" FontSize="13.5" FontWeight="SemiBold"
+              <TextBlock Text="{Binding Title}" FontFamily="{StaticResource FontBody}" FontSize="14" FontWeight="SemiBold"
                          Foreground="{StaticResource Text}" TextWrapping="Wrap" Margin="0,1,10,1" VerticalAlignment="Center"/>
               <Border x:Name="rec" Style="{StaticResource WinTag}" Background="#1F8E7CFF" BorderBrush="#4D8E7CFF" Visibility="Collapsed">
                 <StackPanel Orientation="Horizontal">
@@ -299,7 +313,7 @@
                 </StackPanel>
               </Border>
             </WrapPanel>
-            <TextBlock Text="{Binding Desc}" FontFamily="{StaticResource FontBody}" FontSize="12.5" LineHeight="18"
+            <TextBlock Text="{Binding Desc}" FontFamily="{StaticResource FontBody}" FontSize="13" LineHeight="19"
                        Foreground="{StaticResource TextDim}" TextWrapping="Wrap" Margin="0,5,0,0"/>
             <DockPanel x:Name="eff" Margin="0,7,0,0">
               <TextBlock DockPanel.Dock="Left" Text="&#xE7BA;" FontFamily="{StaticResource FontIcon}" FontSize="11"
@@ -308,19 +322,22 @@
                          Foreground="#C9A574" TextWrapping="Wrap"/>
             </DockPanel>
           </StackPanel>
-          <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="22,0,0,0" MinWidth="96">
+          <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="14,0,0,0" MinWidth="88">
             <CheckBox x:Name="tg" Style="{StaticResource Toggle}" HorizontalAlignment="Right"
-                      Tag="{Binding Id}" IsChecked="{Binding Applied, Mode=OneWay}" IsEnabled="{Binding CanApply}"/>
+                      AutomationProperties.Name="{Binding Title}" Tag="{Binding Id}" IsChecked="{Binding Applied, Mode=OneWay}" IsEnabled="{Binding CanApply}"/>
             <Button x:Name="act" Visibility="Collapsed" HorizontalAlignment="Right" Margin="0" Height="34" MinHeight="0" Padding="16,0"
                     Tag="{Binding Id}" Content="{Binding ActionText}" IsEnabled="{Binding CanApply}"/>
-            <TextBlock x:Name="st" Text="{Binding StateText}" FontFamily="{StaticResource FontMono}" FontSize="10.5"
+            <TextBlock x:Name="st" Text="{Binding StateText}" FontFamily="{StaticResource FontBody}" FontSize="12"
                        Foreground="{StaticResource Muted}" HorizontalAlignment="Right" TextAlignment="Right" Margin="0,7,0,0"/>
           </StackPanel>
         </Grid>
       </Border>
       <DataTemplate.Triggers>
         <Trigger SourceName="row" Property="IsMouseOver" Value="True">
-          <Setter TargetName="row" Property="Background" Value="#0AFFFFFF"/>
+          <Setter TargetName="row" Property="Background" Value="{StaticResource HoverBg}"/>
+        </Trigger>
+        <Trigger SourceName="row" Property="IsKeyboardFocusWithin" Value="True">
+          <Setter TargetName="row" Property="Background" Value="#14C2B8FF"/>
         </Trigger>
         <DataTrigger Binding="{Binding Kind}" Value="action">
           <Setter TargetName="tg" Property="Visibility" Value="Collapsed"/>
@@ -355,25 +372,25 @@
           <Setter TargetName="st" Property="Foreground" Value="{StaticResource Warn}"/>
         </DataTrigger>
         <DataTrigger Binding="{Binding State}" Value="na">
-          <Setter TargetName="row" Property="Opacity" Value="0.45"/>
+          <Setter TargetName="row" Property="Opacity" Value="0.72"/>
         </DataTrigger>
       </DataTemplate.Triggers>
     </DataTemplate>
 
     <!-- встроенное приложение: короткая плитка (Applied — удалено) -->
     <DataTemplate x:Key="WinAppTpl">
-      <Border x:Name="tile" Margin="0,0,10,10" CornerRadius="14" Padding="14,11,12,11"
+      <Border x:Name="tile" Margin="0,0,10,10" CornerRadius="14" Padding="12,11"
               Background="#0AFFFFFF" BorderBrush="{StaticResource Line}" BorderThickness="1" ToolTip="{Binding Desc}">
         <Grid>
           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
           <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
             <TextBlock Text="{Binding Title}" FontFamily="{StaticResource FontBody}" FontSize="13" FontWeight="SemiBold"
                        Foreground="{StaticResource Text}" TextTrimming="CharacterEllipsis"/>
-            <TextBlock x:Name="st" Text="{Binding StateText}" FontFamily="{StaticResource FontMono}" FontSize="10.5"
+            <TextBlock x:Name="st" Text="{Binding StateText}" FontFamily="{StaticResource FontBody}" FontSize="12"
                        Foreground="{StaticResource Muted}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
           </StackPanel>
           <CheckBox x:Name="tg" Grid.Column="1" Style="{StaticResource Toggle}"
-                    Tag="{Binding Id}" IsChecked="{Binding Applied, Mode=OneWay}" IsEnabled="{Binding CanApply}"/>
+                    AutomationProperties.Name="{Binding Title}" Tag="{Binding Id}" IsChecked="{Binding Applied, Mode=OneWay}" IsEnabled="{Binding CanApply}"/>
           <Button x:Name="act" Grid.Column="1" Visibility="Collapsed" Margin="0" Height="30" MinHeight="0" Padding="12,0" FontSize="12"
                   Tag="{Binding Id}" Content="{Binding ActionText}" IsEnabled="{Binding CanApply}"/>
         </Grid>
@@ -391,19 +408,19 @@
           <Setter TargetName="tile" Property="Background" Value="#0D36EBA6"/>
         </DataTrigger>
         <DataTrigger Binding="{Binding State}" Value="na">
-          <Setter TargetName="tile" Property="Opacity" Value="0.45"/>
+          <Setter TargetName="tile" Property="Opacity" Value="0.72"/>
         </DataTrigger>
       </DataTemplate.Triggers>
     </DataTemplate>
 
     <Style x:Key="WinItemsList" TargetType="ItemsControl">
       <Setter Property="ItemTemplate" Value="{StaticResource WinRowTpl}"/>
-      <Setter Property="Margin" Value="8,0,8,10"/>
+      <Setter Property="Margin" Value="5,0,5,5"/>
       <Setter Property="Focusable" Value="False"/>
       <Style.Triggers>
         <DataTrigger Binding="{Binding Key}" Value="apps">
           <Setter Property="ItemTemplate" Value="{StaticResource WinAppTpl}"/>
-          <Setter Property="Margin" Value="22,2,12,10"/>
+          <Setter Property="Margin" Value="14,6,4,4"/>
           <Setter Property="ItemsPanel">
             <Setter.Value><ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate></Setter.Value>
           </Setter>
@@ -413,9 +430,9 @@
 
     <!-- группа настроек: плита с головой и строками -->
     <DataTemplate x:Key="WinGroupTpl">
-      <Border x:Name="card" Style="{StaticResource Card}" Padding="0" Margin="0,0,0,16">
+      <Border x:Name="card" Style="{StaticResource Card}" CornerRadius="20" Padding="0" Margin="0,0,0,16">
         <StackPanel>
-          <Grid Margin="22,20,22,12">
+          <Grid Margin="18,16,18,14">
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <Border Style="{StaticResource SettingIcon}">
               <TextBlock Style="{StaticResource WinGroupGlyph}" FontSize="18"/>
@@ -433,12 +450,13 @@
               <TextBlock x:Name="nT" Text="{Binding Total, Mode=OneWay}" Visibility="Collapsed"/>
               <TextBlock x:Name="nA" Text="{Binding Applied, Mode=OneWay}" Visibility="Collapsed"/>
               <TextBlock HorizontalAlignment="Right" FontFamily="{StaticResource FontDisplay}" Foreground="{StaticResource Muted}" FontSize="13">
-                <Run Text="{Binding Applied, Mode=OneWay}" FontSize="22" FontWeight="Light" Foreground="{StaticResource Text}"/><Run Text=" / "/><Run Text="{Binding Total, Mode=OneWay}"/>
+                <Run Text="{Binding Applied, Mode=OneWay}" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource Text}"/><Run Text=" / "/><Run Text="{Binding Total, Mode=OneWay}"/>
               </TextBlock>
-              <ProgressBar Width="92" Height="4" Margin="0,7,0,0" HorizontalAlignment="Right" IsIndeterminate="False"
+              <ProgressBar Width="72" Height="4" Margin="0,7,0,0" HorizontalAlignment="Right" IsIndeterminate="False"
                            Minimum="0" Maximum="{Binding Text, ElementName=nT}" Value="{Binding Text, ElementName=nA}"/>
             </StackPanel>
           </Grid>
+          <Border Height="1" Background="{StaticResource Line}" Margin="18,0,18,4"/>
           <ItemsControl ItemsSource="{Binding Items}" Style="{StaticResource WinItemsList}"/>
         </StackPanel>
       </Border>
@@ -453,12 +471,19 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="b" CornerRadius="11" Padding="10,8" Background="Transparent">
+            <Border x:Name="b" CornerRadius="11" Padding="8,6" Background="Transparent" BorderBrush="Transparent" BorderThickness="2">
               <ContentPresenter/>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="b" Property="Background" Value="#10FFFFFF"/>
+                <Setter TargetName="b" Property="Background" Value="{StaticResource HoverBg}"/>
+                <Setter Property="Foreground" Value="{StaticResource Text}"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="b" Property="Background" Value="{StaticResource ControlBgHi}"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource AccentHi}"/>
                 <Setter Property="Foreground" Value="{StaticResource Text}"/>
               </Trigger>
             </ControlTemplate.Triggers>
@@ -1051,56 +1076,58 @@
 
           <!-- ========== ЗАЩИТА ==========
                Наверху — одна фраза о состоянии и чей это ответ: окна или
-               сторожа. Справа — пульт: автозащита. Чинит сторож сам. Ниже —
+               сторожа. Под сводкой — управление автозащитой. Ниже —
                плиты частей, базы поштучно и что сторож возвращал. -->
           <TabItem Header="Защита">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
-              <StackPanel Margin="34,14,34,32" MaxWidth="1260" HorizontalAlignment="Left">
-
-                <Grid Margin="0,0,0,28">
-                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                  <StackPanel Grid.Column="0" Margin="0,0,28,0">
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                      <Border Style="{StaticResource KickerBar}"/>
-                      <TextBlock Text="ЗАЩИТА" Style="{StaticResource Kicker}"/>
-                    </StackPanel>
-                    <TextBlock x:Name="ProtHead" Text="Защита" Style="{StaticResource H1}" FontSize="38" LineHeight="44" TextWrapping="Wrap"/>
-                    <TextBlock x:Name="AutoSub" Text="" Style="{StaticResource Sub}" FontSize="13.5" LineHeight="21" MaxWidth="680"
-                               Foreground="{StaticResource TextDim}" HorizontalAlignment="Left" Margin="0,12,0,0"/>
-                    <!-- чей это ответ -->
-                    <Border x:Name="ProtSourceBox" HorizontalAlignment="Left" Margin="0,16,0,0" Padding="13,7" CornerRadius="13"
-                            Background="#0DFFFFFF" BorderBrush="{StaticResource Line}" BorderThickness="1">
-                      <DockPanel>
-                        <Grid DockPanel.Dock="Left" Width="7" Height="7" VerticalAlignment="Center" Margin="0,0,10,0">
-                          <Ellipse Fill="{Binding Fill, ElementName=ProtSourceDot}" Opacity="0.35" Margin="-3"/>
-                          <Ellipse x:Name="ProtSourceDot" Fill="{StaticResource Muted}"/>
-                        </Grid>
-                        <TextBlock x:Name="ProtSource" Text="" Style="{StaticResource Stat}" Foreground="{StaticResource TextDim}" TextWrapping="Wrap"/>
-                      </DockPanel>
-                    </Border>
+              <StackPanel Margin="24,14,24,32" MaxWidth="1240">
+                <StackPanel Style="{StaticResource PageHead}">
+                  <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                    <Border Style="{StaticResource KickerBar}"/>
+                    <TextBlock Text="ЗАЩИТА" Style="{StaticResource Kicker}"/>
                   </StackPanel>
-                  <!-- пульт -->
-                  <Border Grid.Column="1" Style="{StaticResource Card}" Margin="0" Padding="22,18,22,16" VerticalAlignment="Bottom" MinWidth="290">
-                    <StackPanel>
-                      <Grid>
-                        <StackPanel VerticalAlignment="Center">
-                          <TextBlock Text="Автозащита" Style="{StaticResource H3}" FontSize="16"/>
-                          <TextBlock Text="включается разом и стартует с Windows" Style="{StaticResource Sub}" FontSize="12" Margin="0,3,60,0"/>
-                        </StackPanel>
-                        <CheckBox x:Name="TglAuto" Style="{StaticResource Toggle}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                      </Grid>
-                      <Border Height="1" Background="{StaticResource Line}" Margin="0,16,0,12"/>
-                      <StackPanel Orientation="Horizontal">
-                        <Button x:Name="BtnProtRecheck" Content="Проверить сейчас" Style="{StaticResource LinkBtn}" Margin="0,0,18,0"/>
-                        <Button x:Name="BtnDiag2" Content="Почему не работает?" Style="{StaticResource LinkBtn}"/>
+                  <TextBlock x:Name="ProtHead" Text="Защита" Style="{StaticResource H1}" TextWrapping="Wrap"/>
+                  <TextBlock x:Name="AutoSub" Text="" Style="{StaticResource Sub}" MaxWidth="740"
+                             HorizontalAlignment="Left" Margin="0,6,0,0"/>
+                </StackPanel>
+
+                <Border Style="{StaticResource Card}" CornerRadius="20" Padding="18,14" Margin="0,0,0,18">
+                  <StackPanel>
+                    <DockPanel>
+                      <CheckBox x:Name="TglAuto" Style="{StaticResource Toggle}" DockPanel.Dock="Right" VerticalAlignment="Center"
+                                AutomationProperties.LabeledBy="{Binding ElementName=ProtectionLabel}"/>
+                      <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="12" Background="#19C2B8FF" Margin="0,0,12,0">
+                        <Path Width="21" Height="23" Stretch="Uniform" Stroke="{StaticResource AccentHi}" StrokeThickness="1.7" StrokeLineJoin="Round"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M12,1 L22,5 V11 Q22,18 12,24 Q2,18 2,11 V5 Z M7.5,12 L10.5,15 L16.5,9"/>
+                      </Border>
+                      <StackPanel VerticalAlignment="Center" Margin="0,0,14,0">
+                        <TextBlock x:Name="ProtectionLabel" Text="Автозащита" Style="{StaticResource H2}"/>
+                        <TextBlock Text="включается разом и стартует с Windows" Style="{StaticResource Sub}" Margin="0,2,0,0"/>
                       </StackPanel>
-                    </StackPanel>
-                  </Border>
-                </Grid>
+                    </DockPanel>
+                    <Border Height="1" Background="{StaticResource Line}" Margin="0,12,0,8"/>
+                    <Grid>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                      <Border x:Name="ProtSourceBox" VerticalAlignment="Center" Margin="4,0,14,0">
+                        <DockPanel>
+                          <Grid DockPanel.Dock="Left" Width="7" Height="7" VerticalAlignment="Center" Margin="0,0,10,0">
+                            <Ellipse Fill="{Binding Fill, ElementName=ProtSourceDot}" Opacity="0.35" Margin="-3"/>
+                            <Ellipse x:Name="ProtSourceDot" Fill="{StaticResource Muted}"/>
+                          </Grid>
+                          <TextBlock x:Name="ProtSource" Text="" Style="{StaticResource Sub}" Foreground="{StaticResource TextDim}" TextWrapping="Wrap"/>
+                        </DockPanel>
+                      </Border>
+                      <WrapPanel Grid.Column="1" VerticalAlignment="Center" MaxWidth="340">
+                        <Button x:Name="BtnProtRecheck" MinHeight="30" Content="Проверить сейчас" Style="{StaticResource LinkBtn}" Margin="0,0,12,0"/>
+                        <Button x:Name="BtnDiag2" MinHeight="30" Content="Почему не работает?" Style="{StaticResource LinkBtn}" Margin="0"/>
+                      </WrapPanel>
+                    </Grid>
+                  </StackPanel>
+                </Border>
 
                 <!-- плиты частей автозащиты -->
                 <StackPanel x:Name="AutoPartsBox">
-                  <Grid Margin="4,0,0,12">
+                  <Grid Margin="4,0,4,10">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <TextBlock x:Name="AutoCount" Text="ЧТО РАБОТАЕТ" Style="{StaticResource GroupLabel}" Margin="0"/>
                     <TextBlock x:Name="AutoPartsHint" Grid.Column="1" Text="" Style="{StaticResource Stat}"/>
@@ -1109,14 +1136,14 @@
                 </StackPanel>
 
                 <!-- базы cookie и паролей поштучно -->
-                <StackPanel Margin="4,30,0,12">
+                <StackPanel Margin="4,20,0,10">
                   <TextBlock Text="БАЗЫ COOKIE И ПАРОЛЕЙ" Style="{StaticResource GroupLabel}" Margin="0"/>
                   <WrapPanel Margin="0,6,0,0">
                     <TextBlock x:Name="DbStats" Text="" Style="{StaticResource Stat}" Margin="0,0,18,0"/>
                     <TextBlock x:Name="DbSource" Text="" Style="{StaticResource Stat}" Foreground="{StaticResource Note}"/>
                   </WrapPanel>
                 </StackPanel>
-                <Border Style="{StaticResource TablePanel}" Padding="0,2,0,0">
+                <Border Style="{StaticResource TablePanel}" Padding="6,4,6,6">
                   <DataGrid x:Name="GridDb" MaxHeight="440" ScrollViewer.CanContentScroll="True">
                     <DataGrid.Columns>
                       <DataGridTemplateColumn Header="СОСТОЯНИЕ" Width="140" SortMemberPath="Order">
@@ -1147,7 +1174,7 @@
                 </Border>
 
                 <!-- что сторож возвращал -->
-                <StackPanel Margin="4,30,0,12">
+                <StackPanel Margin="4,20,0,10">
                   <TextBlock Text="ЧТО СТОРОЖ ВОЗВРАЩАЛ" Style="{StaticResource GroupLabel}" Margin="0"/>
                   <TextBlock x:Name="KeyStat" Text="" Style="{StaticResource Stat}" TextWrapping="Wrap" Margin="0,6,0,0"/>
                 </StackPanel>
@@ -1762,47 +1789,55 @@
           <!-- ========== ПАРАМЕТРЫ ==========
                Всё, что настраивается один раз и дальше работает само. -->
           <TabItem Header="Параметры">
-            <ScrollViewer VerticalScrollBarVisibility="Auto">
-              <StackPanel Margin="34,14,34,32" MaxWidth="1180" HorizontalAlignment="Left">
-                <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                  <Border Style="{StaticResource KickerBar}"/>
-                  <TextBlock Text="ПАРАМЕТРЫ" Style="{StaticResource Kicker}"/>
+            <!-- Если выбран крупный масштаб и окно уже четырёх колонок,
+                 оставляем доступ ко всем кнопкам через прокрутку. -->
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+              <Grid Width="{Binding ViewportWidth, RelativeSource={RelativeSource AncestorType=ScrollViewer}}" MinWidth="724">
+              <StackPanel Margin="24,14,24,32" MaxWidth="1240">
+                <StackPanel Style="{StaticResource PageHead}">
+                  <TextBlock Text="Параметры" Style="{StaticResource H1}"/>
+                  <TextBlock Text="Всё, что настраивается один раз и дальше работает само. Язык и масштаб окна запоминаются для вас лично и без прав администратора."
+                             Style="{StaticResource Sub}" MaxWidth="720" HorizontalAlignment="Left" Margin="0,6,0,0"/>
                 </StackPanel>
-                <TextBlock Text="Параметры" Style="{StaticResource H1}" FontSize="38" LineHeight="44"/>
-                <TextBlock Text="Всё, что настраивается один раз и дальше работает само. Язык и масштаб окна запоминаются для вас лично и без прав администратора." Style="{StaticResource Sub}"
-                           FontSize="13.5" LineHeight="21" MaxWidth="680" Foreground="{StaticResource TextDim}" HorizontalAlignment="Left" Margin="0,12,0,30"/>
-                <TextBlock Text="ЗАЩИТА" Style="{StaticResource GroupLabel}" Margin="4,0,0,12"/>
+                <StackPanel Orientation="Horizontal" Margin="4,0,0,8">
+                  <TextBlock Text="&#xE83D;" Style="{StaticResource SetSectionIcon}"/>
+                  <TextBlock Text="ЗАЩИТА" Style="{StaticResource GroupLabel}" VerticalAlignment="Center" Margin="0"/>
+                </StackPanel>
                 <Border Style="{StaticResource SetGroup}">
-                  <StackPanel Margin="0,0,0,-1">
+                  <StackPanel>
                     <Border Style="{StaticResource SetRow}"><Grid>
-                      <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/><ColumnDefinition Width="46"/></Grid.ColumnDefinitions>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="3*" MinWidth="254"/><ColumnDefinition Width="2*" MinWidth="162"/><ColumnDefinition Width="170"/><ColumnDefinition Width="46"/></Grid.ColumnDefinitions>
                       <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="Авто-карантин" Style="{StaticResource SettingName}"/>
-                        <TextBlock Text="Сразу прятать то, что VirusTotal знает как вредоносное (5+ детектов)." Style="{StaticResource Sub}" Margin="0,4,16,0"/>
+                        <TextBlock x:Name="AutoNeutrLabel" Text="Авто-карантин" Style="{StaticResource SettingName}" TextWrapping="Wrap" Margin="0,0,12,0"/>
+                        <TextBlock Text="Сразу прятать то, что VirusTotal знает как вредоносное (5+ детектов)." Style="{StaticResource Sub}" Margin="0,3,14,0"/>
                       </StackPanel>
                       <TextBlock Grid.Column="1" x:Name="AutoNeutrState" Text="" Style="{StaticResource SetState}"/>
-                      <CheckBox Grid.Column="2" x:Name="ChkAutoNeutr" Style="{StaticResource Toggle}" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                      <CheckBox Grid.Column="2" AutomationProperties.LabeledBy="{Binding ElementName=AutoNeutrLabel}" x:Name="ChkAutoNeutr" Style="{StaticResource Toggle}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                     </Grid></Border>
                   </StackPanel>
                 </Border>
-                <TextBlock Text="СЕТЬ И БРАУЗЕР" Style="{StaticResource GroupLabel}" Margin="4,32,0,12"/>
+                <StackPanel Orientation="Horizontal" Margin="4,20,0,8">
+                  <TextBlock Text="&#xE774;" Style="{StaticResource SetSectionIcon}"/>
+                  <TextBlock Text="СЕТЬ И БРАУЗЕР" Style="{StaticResource GroupLabel}" VerticalAlignment="Center" Margin="0"/>
+                </StackPanel>
                 <Border Style="{StaticResource SetGroup}">
-                  <StackPanel Margin="0,0,0,-1">
+                  <StackPanel>
                     <Border Style="{StaticResource SetRow}"><Grid>
-                      <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/><ColumnDefinition Width="46"/></Grid.ColumnDefinitions>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="3*" MinWidth="254"/><ColumnDefinition Width="2*" MinWidth="162"/><ColumnDefinition Width="170"/><ColumnDefinition Width="46"/></Grid.ColumnDefinitions>
                       <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="Фильтрующий DNS" Style="{StaticResource SettingName}"/>
-                        <TextBlock Text="Реклама, трекеры и вредоносные сайты отсекаются ещё до соединения." Style="{StaticResource Sub}" Margin="0,4,16,0"/>
+                        <TextBlock Text="Фильтрующий DNS" Style="{StaticResource SettingName}" TextWrapping="Wrap" Margin="0,0,12,0"/>
+                        <TextBlock Text="Реклама, трекеры и вредоносные сайты отсекаются ещё до соединения." Style="{StaticResource Sub}" Margin="0,3,14,0"/>
                       </StackPanel>
                       <TextBlock Grid.Column="1" x:Name="DnsStats" Text="" Style="{StaticResource SetState}"/>
                       <Button Grid.Column="2" x:Name="BtnDnsMain" Content="Выбрать…" Style="{StaticResource SetBtn}"/>
                       <Button Grid.Column="3" x:Name="BtnDnsMore" Content="&#xE712;" Style="{StaticResource MoreBtn}" ToolTip="Ещё"/>
                     </Grid></Border>
+                    <Border Style="{StaticResource SetLine}"/>
                     <Border Style="{StaticResource SetRow}"><Grid>
-                      <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/><ColumnDefinition Width="46"/></Grid.ColumnDefinitions>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="3*" MinWidth="254"/><ColumnDefinition Width="2*" MinWidth="162"/><ColumnDefinition Width="170"/><ColumnDefinition Width="46"/></Grid.ColumnDefinitions>
                       <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="Блокировщик рекламы" Style="{StaticResource SettingName}"/>
-                        <TextBlock Text="Своё расширение для Chrome, Edge и Brave." Style="{StaticResource Sub}" Margin="0,4,16,0"/>
+                        <TextBlock Text="Блокировщик рекламы" Style="{StaticResource SettingName}" TextWrapping="Wrap" Margin="0,0,12,0"/>
+                        <TextBlock Text="Своё расширение для Chrome, Edge и Brave." Style="{StaticResource Sub}" Margin="0,3,14,0"/>
                       </StackPanel>
                       <TextBlock Grid.Column="1" x:Name="AdStats" Text="" Style="{StaticResource SetState}"/>
                       <Button Grid.Column="2" x:Name="BtnAdInstall" Content="Подключить" Style="{StaticResource SetBtn}"/>
@@ -1810,44 +1845,50 @@
                     </Grid></Border>
                   </StackPanel>
                 </Border>
-                <TextBlock Text="ПРОВЕРКА" Style="{StaticResource GroupLabel}" Margin="4,32,0,12"/>
+                <StackPanel Orientation="Horizontal" Margin="4,20,0,8">
+                  <TextBlock Text="&#xE721;" Style="{StaticResource SetSectionIcon}"/>
+                  <TextBlock Text="ПРОВЕРКА" Style="{StaticResource GroupLabel}" VerticalAlignment="Center" Margin="0"/>
+                </StackPanel>
                 <Border Style="{StaticResource SetGroup}">
-                  <StackPanel Margin="0,0,0,-1">
+                  <StackPanel>
                     <Border Style="{StaticResource SetRow}"><Grid>
-                      <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/><ColumnDefinition Width="46"/></Grid.ColumnDefinitions>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="3*" MinWidth="254"/><ColumnDefinition Width="2*" MinWidth="162"/><ColumnDefinition Width="170"/><ColumnDefinition Width="46"/></Grid.ColumnDefinitions>
                       <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="VirusTotal" Style="{StaticResource SettingName}"/>
-                        <TextBlock Text="Что 70 антивирусов говорят о файлах на диске. Проверка вручную отправляет только отпечаток." Style="{StaticResource Sub}" Margin="0,4,16,0"/>
+                        <TextBlock Text="VirusTotal" Style="{StaticResource SettingName}" TextWrapping="Wrap" Margin="0,0,12,0"/>
+                        <TextBlock Text="Что 70 антивирусов говорят о файлах на диске. Проверка вручную отправляет только отпечаток." Style="{StaticResource Sub}" Margin="0,3,14,0"/>
                       </StackPanel>
                       <TextBlock Grid.Column="1" x:Name="VtStats" Text="" Style="{StaticResource SetState}"/>
                       <Button Grid.Column="2" x:Name="BtnVtScan" Content="Проверить файлы" Style="{StaticResource SetBtn}"/>
                       <Button Grid.Column="3" x:Name="BtnVtMore" Content="&#xE712;" Style="{StaticResource MoreBtn}" ToolTip="Ещё"/>
                     </Grid></Border>
+                    <Border Style="{StaticResource SetLine}"/>
                     <!-- Автопроверка тревог: сторож сам спрашивает VirusTotal о том,
                          что исполнял посредник (lib\VtAuto.ps1) -->
                     <Border Style="{StaticResource SetRow}"><Grid>
-                      <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/><ColumnDefinition Width="46"/></Grid.ColumnDefinitions>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="3*" MinWidth="254"/><ColumnDefinition Width="2*" MinWidth="162"/><ColumnDefinition Width="170"/><ColumnDefinition Width="46"/></Grid.ColumnDefinitions>
                       <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="Автопроверка тревог" Style="{StaticResource SettingName}"/>
-                        <TextBlock Text="При тревоге сторож сам спрашивает VirusTotal о сценарии или библиотеке, а не о системном файле, который их исполнял." Style="{StaticResource Sub}" Margin="0,4,16,0"/>
+                        <TextBlock x:Name="VtAutoLabel" Text="Автопроверка тревог" Style="{StaticResource SettingName}" TextWrapping="Wrap" Margin="0,0,12,0"/>
+                        <TextBlock Text="При тревоге сторож сам спрашивает VirusTotal о сценарии или библиотеке, а не о системном файле, который их исполнял." Style="{StaticResource Sub}" Margin="0,3,14,0"/>
                       </StackPanel>
                       <TextBlock Grid.Column="1" x:Name="VtAutoState" Text="" Style="{StaticResource SetState}"/>
-                      <CheckBox Grid.Column="2" x:Name="ChkVtAuto" Style="{StaticResource Toggle}" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                      <CheckBox Grid.Column="2" AutomationProperties.LabeledBy="{Binding ElementName=VtAutoLabel}" x:Name="ChkVtAuto" Style="{StaticResource Toggle}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                     </Grid></Border>
+                    <Border Style="{StaticResource SetLine}"/>
                     <Border Style="{StaticResource SetRow}"><Grid>
-                      <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/><ColumnDefinition Width="46"/></Grid.ColumnDefinitions>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="3*" MinWidth="254"/><ColumnDefinition Width="2*" MinWidth="162"/><ColumnDefinition Width="170"/><ColumnDefinition Width="46"/></Grid.ColumnDefinitions>
                       <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="Отправлять неизвестные файлы" Style="{StaticResource SettingName}"/>
-                        <TextBlock Text="Программы и сценарии из тревог, которых VirusTotal ещё не видел, уходят на проверку целиком. Документы, базы браузера и архивы — никогда." Style="{StaticResource Sub}" Margin="0,4,16,0"/>
+                        <TextBlock x:Name="VtUploadLabel" Text="Отправлять неизвестные файлы" Style="{StaticResource SettingName}" TextWrapping="Wrap" Margin="0,0,12,0"/>
+                        <TextBlock Text="Программы и сценарии из тревог, которых VirusTotal ещё не видел, уходят на проверку целиком. Документы, базы браузера и архивы — никогда." Style="{StaticResource Sub}" Margin="0,3,14,0"/>
                       </StackPanel>
                       <TextBlock Grid.Column="1" x:Name="VtUploadState" Text="" Style="{StaticResource SetState}"/>
-                      <CheckBox Grid.Column="2" x:Name="ChkVtUpload" Style="{StaticResource Toggle}" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                      <CheckBox Grid.Column="2" AutomationProperties.LabeledBy="{Binding ElementName=VtUploadLabel}" x:Name="ChkVtUpload" Style="{StaticResource Toggle}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                     </Grid></Border>
+                    <Border Style="{StaticResource SetLine}"/>
                     <Border Style="{StaticResource SetRow}"><Grid>
-                      <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/><ColumnDefinition Width="46"/></Grid.ColumnDefinitions>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="3*" MinWidth="254"/><ColumnDefinition Width="2*" MinWidth="162"/><ColumnDefinition Width="170"/><ColumnDefinition Width="46"/></Grid.ColumnDefinitions>
                       <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="Эталон системы" Style="{StaticResource SettingName}"/>
-                        <TextBlock Text="Снимок автозапуска, расширений, сертификатов и сети: с ним видно, что поменялось." Style="{StaticResource Sub}" Margin="0,4,16,0"/>
+                        <TextBlock Text="Эталон системы" Style="{StaticResource SettingName}" TextWrapping="Wrap" Margin="0,0,12,0"/>
+                        <TextBlock Text="Снимок автозапуска, расширений, сертификатов и сети: с ним видно, что поменялось." Style="{StaticResource Sub}" Margin="0,3,14,0"/>
                       </StackPanel>
                       <TextBlock Grid.Column="1" x:Name="BaseStats" Text="" Style="{StaticResource SetState}"/>
                       <Button Grid.Column="2" x:Name="BtnBaseDiff" Content="Сверить" Style="{StaticResource SetBtn}"/>
@@ -1855,48 +1896,55 @@
                     </Grid></Border>
                   </StackPanel>
                 </Border>
-                <TextBlock Text="ОКНО" Style="{StaticResource GroupLabel}" Margin="4,32,0,12"/>
+                <StackPanel Orientation="Horizontal" Margin="4,20,0,8">
+                  <TextBlock Text="&#xE7F4;" Style="{StaticResource SetSectionIcon}"/>
+                  <TextBlock Text="ОКНО" Style="{StaticResource GroupLabel}" VerticalAlignment="Center" Margin="0"/>
+                </StackPanel>
                 <Border Style="{StaticResource SetGroup}">
-                  <StackPanel Margin="0,0,0,-1">
+                  <StackPanel>
                     <Border Style="{StaticResource SetRow}"><Grid>
-                      <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/><ColumnDefinition Width="46"/></Grid.ColumnDefinitions>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="3*" MinWidth="254"/><ColumnDefinition Width="2*" MinWidth="162"/><ColumnDefinition Width="170"/><ColumnDefinition Width="46"/></Grid.ColumnDefinitions>
                       <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="Масштаб окна" Style="{StaticResource SettingName}"/>
-                        <TextBlock Text="Крупнее — легче читать. Включится после перезапуска окна." Style="{StaticResource Sub}" Margin="0,4,16,0"/>
+                        <TextBlock x:Name="ScaleLabel" Text="Масштаб окна" Style="{StaticResource SettingName}" TextWrapping="Wrap" Margin="0,0,12,0"/>
+                        <TextBlock Text="Крупнее — легче читать. Включится после перезапуска окна." Style="{StaticResource Sub}" Margin="0,3,14,0"/>
                       </StackPanel>
                       <TextBlock Grid.Column="1" x:Name="ScaleState" Text="" Style="{StaticResource SetState}"/>
-                      <ComboBox Grid.Column="2" x:Name="CmbScale" Height="38" VerticalAlignment="Center">
+                      <ComboBox Grid.Column="2" AutomationProperties.LabeledBy="{Binding ElementName=ScaleLabel}" x:Name="CmbScale" Height="38" VerticalAlignment="Center">
                         <ComboBoxItem Content="100 %" Tag="1.0"/>
                         <ComboBoxItem Content="110 %" Tag="1.1"/>
                         <ComboBoxItem Content="125 %" Tag="1.25"/>
                         <ComboBoxItem Content="140 %" Tag="1.4"/>
                       </ComboBox>
                     </Grid></Border>
+                    <Border Style="{StaticResource SetLine}"/>
                     <!-- Подпись двуязычная: найти переключатель должен и тот,
                          кто не читает язык, на котором сейчас окно. -->
                     <Border Style="{StaticResource SetRow}"><Grid>
-                      <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/><ColumnDefinition Width="46"/></Grid.ColumnDefinitions>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="3*" MinWidth="254"/><ColumnDefinition Width="2*" MinWidth="162"/><ColumnDefinition Width="170"/><ColumnDefinition Width="46"/></Grid.ColumnDefinitions>
                       <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="Язык · Language" Style="{StaticResource SettingName}"/>
-                        <TextBlock x:Name="LangSub" Text="Новый язык включится после перезапуска окна." Style="{StaticResource Sub}" Margin="0,4,16,0"/>
+                        <TextBlock x:Name="LangLabel" Text="Язык · Language" Style="{StaticResource SettingName}" TextWrapping="Wrap" Margin="0,0,12,0"/>
+                        <TextBlock x:Name="LangSub" Text="Новый язык включится после перезапуска окна." Style="{StaticResource Sub}" Margin="0,3,14,0"/>
                       </StackPanel>
                       <Button Grid.Column="1" x:Name="BtnLangRestart" Content="Перезапустить" Style="{StaticResource SetBtn}" Width="150"
                               HorizontalAlignment="Right" Margin="0,0,12,0" Visibility="Collapsed"/>
-                      <ComboBox Grid.Column="2" x:Name="CmbLang" Height="38" VerticalAlignment="Center">
+                      <ComboBox Grid.Column="2" AutomationProperties.LabeledBy="{Binding ElementName=LangLabel}" x:Name="CmbLang" Height="38" VerticalAlignment="Center">
                         <ComboBoxItem Content="Русский" Tag="ru"/>
                         <ComboBoxItem Content="English" Tag="en"/>
                       </ComboBox>
                     </Grid></Border>
                   </StackPanel>
                 </Border>
-                <TextBlock Text="ПРОГРАММА" Style="{StaticResource GroupLabel}" Margin="4,32,0,12"/>
+                <StackPanel Orientation="Horizontal" Margin="4,20,0,8">
+                  <TextBlock Text="&#xE8B1;" Style="{StaticResource SetSectionIcon}"/>
+                  <TextBlock Text="ПРОГРАММА" Style="{StaticResource GroupLabel}" VerticalAlignment="Center" Margin="0"/>
+                </StackPanel>
                 <Border Style="{StaticResource SetGroup}">
-                  <StackPanel Margin="0,0,0,-1">
+                  <StackPanel>
                     <Border Style="{StaticResource SetRow}"><Grid>
-                      <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/><ColumnDefinition Width="46"/></Grid.ColumnDefinitions>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="3*" MinWidth="254"/><ColumnDefinition Width="2*" MinWidth="162"/><ColumnDefinition Width="170"/><ColumnDefinition Width="46"/></Grid.ColumnDefinitions>
                       <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="Версия программы" Style="{StaticResource SettingName}"/>
-                        <TextBlock Text="Откуда приходит обновление и где лежит программа — наведите." Style="{StaticResource Sub}" Margin="0,4,16,0"
+                        <TextBlock Text="Версия программы" Style="{StaticResource SettingName}" TextWrapping="Wrap" Margin="0,0,12,0"/>
+                        <TextBlock Text="Откуда приходит обновление и где лежит программа — наведите." Style="{StaticResource Sub}" Margin="0,3,14,0"
                                    ToolTip="{Binding Text, ElementName=UpdWhere}"/>
                         <TextBlock x:Name="UpdWhere" Text="" Visibility="Collapsed"/>
                       </StackPanel>
@@ -1904,11 +1952,12 @@
                       <Button Grid.Column="2" x:Name="BtnUpdInstall" Content="Обновить" Style="{StaticResource SetBtn}"/>
                       <Button Grid.Column="3" x:Name="BtnUpdMore" Content="&#xE712;" Style="{StaticResource MoreBtn}" ToolTip="Ещё"/>
                     </Grid></Border>
+                    <Border Style="{StaticResource SetLine}"/>
                     <Border Style="{StaticResource SetRow}"><Grid>
-                      <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/><ColumnDefinition Width="46"/></Grid.ColumnDefinitions>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="3*" MinWidth="254"/><ColumnDefinition Width="2*" MinWidth="162"/><ColumnDefinition Width="170"/><ColumnDefinition Width="46"/></Grid.ColumnDefinitions>
                       <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="Если что-то не включается" Style="{StaticResource SettingName}"/>
-                        <TextBlock Text="Права, политика аудита, службы, журнал безопасности, файлы браузеров — и причина." Style="{StaticResource Sub}" Margin="0,4,16,0"/>
+                        <TextBlock Text="Если что-то не включается" Style="{StaticResource SettingName}" TextWrapping="Wrap" Margin="0,0,12,0"/>
+                        <TextBlock Text="Права, политика аудита, службы, журнал безопасности, файлы браузеров — и причина." Style="{StaticResource Sub}" Margin="0,3,14,0"/>
                       </StackPanel>
                       <Button Grid.Column="2" x:Name="BtnDiag" Content="Разобраться" Style="{StaticResource SetBtn}"/>
                     </Grid></Border>
@@ -1916,18 +1965,22 @@
                 </Border>
 
                 <!-- о программе: где она, где данные, кто с кем говорит -->
-                <TextBlock Text="О ПРОГРАММЕ" Style="{StaticResource GroupLabel}" Margin="4,32,0,12"/>
+                <StackPanel Orientation="Horizontal" Margin="4,20,0,8">
+                  <TextBlock Text="&#xE946;" Style="{StaticResource SetSectionIcon}"/>
+                  <TextBlock Text="О ПРОГРАММЕ" Style="{StaticResource GroupLabel}" VerticalAlignment="Center" Margin="0"/>
+                </StackPanel>
                 <Border Style="{StaticResource Card}" Padding="24,18" Margin="0">
                   <TextBlock x:Name="AboutText" Text="" Style="{StaticResource Stat}" TextWrapping="Wrap" LineHeight="21" Foreground="{StaticResource TextDim}"/>
                 </Border>
               </StackPanel>
+              </Grid>
             </ScrollViewer>
           </TabItem>
 
           <!-- ========== WINDOWS ==========
                Настройки самой Windows: телеметрия, реклама, ИИ, поиск,
                Проводник, Edge, OneDrive, службы, встроенные приложения,
-               игры, безопасность. Слева — кольцо «сколько выключено» и
+               игры, безопасность. Под заголовком — кольцо «сколько выключено» и
                группы-плиты; справа — оглавление, которое не уезжает при
                прокрутке. Данные и щелчки — lib\Ui.Tweaks.ps1. -->
           <TabItem Header="Windows">
@@ -1937,63 +1990,67 @@
                      левого края, оглавление — сразу за ней. Шире окно —
                      справа больше пустого места; строки не переносятся заново,
                      ничего не переезжает. -->
-                <Grid Margin="34,0,22,32">
+                <Grid Margin="24,0,24,32">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="1000*" MaxWidth="1000"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="1*"/>
                   </Grid.ColumnDefinitions>
                 <StackPanel Margin="0,14,0,0">
-                  <Grid Margin="0,0,0,22">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                    <!-- кольцо: доля выключенного (дугу ставит Update-CgWinRing) -->
-                    <Grid Width="188" Height="188" Margin="4,4,34,4" VerticalAlignment="Top">
-                      <Ellipse Stroke="#16FFFFFF" StrokeThickness="12" Margin="2"/>
-                      <Ellipse Stroke="#14C7CEFF" StrokeThickness="1" Margin="-8" StrokeDashArray="1 4"/>
-                      <Ellipse x:Name="WinRing" Stroke="{StaticResource Accent}" StrokeThickness="12" Margin="2"
-                               StrokeDashCap="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeDashArray="0 1000" RenderTransformOrigin="0.5,0.5">
-                        <Ellipse.RenderTransform><RotateTransform Angle="-90"/></Ellipse.RenderTransform>
-                      </Ellipse>
-                      <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                        <TextBlock x:Name="WinApplied" Text="0" Style="{StaticResource BigNum}" FontSize="52" LineHeight="56" Margin="0"
-                                   HorizontalAlignment="Center" TextAlignment="Center"/>
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,2,0,0">
-                          <TextBlock Text="из" Style="{StaticResource Stat}" Margin="0,0,6,0"/>
-                          <TextBlock x:Name="WinTotal" Text="0" Style="{StaticResource Stat}" Foreground="{StaticResource TextDim}"/>
+                  <StackPanel Style="{StaticResource PageHead}">
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                      <Border Style="{StaticResource KickerBar}"/>
+                      <TextBlock Text="НАСТРОЙКА" Style="{StaticResource Kicker}"/>
+                    </StackPanel>
+                    <TextBlock Text="Windows без лишнего" Style="{StaticResource H1}" TextWrapping="Wrap"/>
+                    <TextBlock Text="Телеметрия, реклама, ИИ, лишние службы и приложения. Каждый переключатель возвращается обратно одним щелчком."
+                               Style="{StaticResource Sub}" MaxWidth="680" HorizontalAlignment="Left" Margin="0,6,0,0"/>
+                  </StackPanel>
+                  <Border Style="{StaticResource Card}" CornerRadius="20" Padding="18,12" Margin="0,0,0,14">
+                    <Grid>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <!-- Счётчик и дуга показывают одну долю. Длина дуги зависит
+                           от фактического размера кольца (Update-CgWinRing). -->
+                      <Grid Width="106" Height="106" Margin="4,4,22,4" VerticalAlignment="Center">
+                        <Ellipse Stroke="#28C2B8FF" StrokeThickness="6" Margin="2"/>
+                        <Ellipse Stroke="#52C2B8FF" StrokeThickness="1" Margin="-3" StrokeDashArray="1 5"/>
+                        <Ellipse x:Name="WinRing" Stroke="{StaticResource AccentHi}" StrokeThickness="6" Margin="2"
+                                 StrokeDashCap="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeDashArray="0 1000" RenderTransformOrigin="0.5,0.5">
+                          <Ellipse.RenderTransform><RotateTransform Angle="-90"/></Ellipse.RenderTransform>
+                        </Ellipse>
+                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                          <TextBlock x:Name="WinApplied" Text="0" Style="{StaticResource H2}" FontSize="26" LineHeight="30"
+                                     HorizontalAlignment="Center" TextAlignment="Center"/>
+                          <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                            <TextBlock Text="из" Style="{StaticResource Stat}" Margin="0,0,4,0"/>
+                            <TextBlock x:Name="WinTotal" Text="0" Style="{StaticResource Stat}" Foreground="{StaticResource TextDim}"/>
+                          </StackPanel>
+                          <TextBlock Text="выключено" Style="{StaticResource Sub}" FontSize="11" Margin="0" HorizontalAlignment="Center"/>
                         </StackPanel>
-                        <TextBlock Text="выключено" Style="{StaticResource GroupLabel}" Margin="0,4,0,0" HorizontalAlignment="Center"/>
+                      </Grid>
+                      <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock x:Name="WinSummary" Text="" Style="{StaticResource Sub}" FontSize="13.5" LineHeight="20"
+                                   Foreground="{StaticResource Text}" MaxWidth="720" HorizontalAlignment="Left"/>
+                        <WrapPanel Margin="0,10,0,0">
+                          <Button x:Name="BtnWinRecommended" Content="Рекомендуемое" Style="{StaticResource Primary}" Height="38" Padding="14,0" Margin="0,4,8,0"/>
+                          <Button x:Name="BtnWinRevertAll" Content="Вернуть всё как было" Height="38" Padding="14,0" Margin="0,4,8,0"/>
+                          <Button x:Name="BtnWinRefresh" Content="&#xE72C;" Style="{StaticResource IconBtn}" Width="38" Height="38" Margin="0,4,0,0"
+                                  BorderBrush="{StaticResource StrongLine}" ToolTip="Перечитать настройки Windows" AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
+                        </WrapPanel>
+                        <!-- пока идёт работа (кнопки погашены), бежит комета -->
+                        <ProgressBar IsIndeterminate="True" Width="260" HorizontalAlignment="Left" Margin="0,6,0,0">
+                          <ProgressBar.Style>
+                            <Style TargetType="ProgressBar" BasedOn="{StaticResource {x:Type ProgressBar}}">
+                              <Setter Property="Visibility" Value="Collapsed"/>
+                              <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsEnabled, ElementName=BtnWinRefresh}" Value="False">
+                                  <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                              </Style.Triggers>
+                            </Style>
+                          </ProgressBar.Style>
+                        </ProgressBar>
                       </StackPanel>
                     </Grid>
-
-                    <StackPanel Grid.Column="1" VerticalAlignment="Top" Margin="0,4,0,0">
-                      <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                        <Border Style="{StaticResource KickerBar}"/>
-                        <TextBlock Text="НАСТРОЙКА" Style="{StaticResource Kicker}"/>
-                      </StackPanel>
-                      <TextBlock Text="Windows без лишнего" Style="{StaticResource H1}" FontSize="38" LineHeight="44" TextWrapping="Wrap"/>
-                      <TextBlock Text="Телеметрия, реклама, ИИ, лишние службы и приложения. Каждый переключатель возвращается обратно одним щелчком."
-                                 Style="{StaticResource Sub}" FontSize="13.5" LineHeight="21" Foreground="{StaticResource TextDim}" MaxWidth="620"
-                                 HorizontalAlignment="Left" Margin="0,12,0,0"/>
-                      <TextBlock x:Name="WinSummary" Text="" Style="{StaticResource Sub}" FontSize="12.5" MaxWidth="620" HorizontalAlignment="Left" Margin="0,8,0,0"/>
-                      <WrapPanel Margin="0,20,0,0">
-                        <Button x:Name="BtnWinRecommended" Content="Рекомендуемое" Style="{StaticResource Primary}" Height="44" Padding="22,0" FontSize="14" Margin="0,0,10,8"/>
-                        <Button x:Name="BtnWinRevertAll" Content="Вернуть всё как было" Height="44" Padding="18,0" Margin="0,0,10,8"/>
-                        <Button x:Name="BtnWinRefresh" Content="&#xE72C;" Style="{StaticResource IconBtn}" Width="44" Height="44" Margin="0,0,0,8"
-                                BorderBrush="{StaticResource StrongLine}" ToolTip="Перечитать настройки Windows"/>
-                      </WrapPanel>
-                      <!-- пока идёт работа (кнопки погашены), бежит комета -->
-                      <ProgressBar IsIndeterminate="True" Width="260" HorizontalAlignment="Left" Margin="2,6,0,0">
-                        <ProgressBar.Style>
-                          <Style TargetType="ProgressBar" BasedOn="{StaticResource {x:Type ProgressBar}}">
-                            <Setter Property="Visibility" Value="Hidden"/>
-                            <Style.Triggers>
-                              <DataTrigger Binding="{Binding IsEnabled, ElementName=BtnWinRefresh}" Value="False">
-                                <Setter Property="Visibility" Value="Visible"/>
-                              </DataTrigger>
-                            </Style.Triggers>
-                          </Style>
-                        </ProgressBar.Style>
-                      </ProgressBar>
-                    </StackPanel>
-                  </Grid>
+                  </Border>
 
                   <!-- что ждёт человека: права, перезагрузка, Проводник -->
                   <Border x:Name="WinHintBox" Visibility="{Binding Visibility, ElementName=WinHint}" CornerRadius="16" Padding="18,14"
@@ -2009,11 +2066,11 @@
                   </Border>
 
                   <!-- поиск по настройкам -->
-                  <Grid Margin="0,0,0,18" MaxWidth="420" HorizontalAlignment="Left" Width="420">
-                    <TextBox x:Name="WinFilter" Height="40" Padding="38,0,12,0"/>
+                  <Grid Margin="0,0,0,14">
+                    <TextBox x:Name="WinFilter" AutomationProperties.LabeledBy="{Binding ElementName=WinSearchHint}" Height="40" Padding="38,0,12,0"/>
                     <TextBlock Text="&#xE71C;" FontFamily="{StaticResource FontIcon}" FontSize="13" Foreground="{StaticResource Muted}"
                                VerticalAlignment="Center" Margin="15,0,0,0" IsHitTestVisible="False"/>
-                    <TextBlock Text="Найти настройку" FontSize="13" VerticalAlignment="Center" Margin="40,0,0,1" IsHitTestVisible="False">
+                    <TextBlock x:Name="WinSearchHint" Text="Найти настройку" FontSize="13" VerticalAlignment="Center" Margin="40,0,0,1" IsHitTestVisible="False">
                       <TextBlock.Style>
                         <Style TargetType="TextBlock" BasedOn="{StaticResource Sub}">
                           <Setter Property="Visibility" Value="Collapsed"/>
@@ -2100,21 +2157,21 @@
                 <Grid x:Name="WinRail" Grid.Column="1" VerticalAlignment="Top"
                       MaxHeight="{Binding ViewportHeight, ElementName=WinScroll}">
                 <Grid.RenderTransform><TranslateTransform/></Grid.RenderTransform>
-              <Border Width="244" Margin="22,14,0,22" Style="{StaticResource Card}" Padding="8,14,8,10" VerticalAlignment="Top">
+              <Border Width="232" Margin="16,14,0,18" Style="{StaticResource Card}" CornerRadius="20" Padding="8,14,8,8" VerticalAlignment="Top">
                 <DockPanel>
                   <TextBlock DockPanel.Dock="Top" Text="РАЗДЕЛЫ" Style="{StaticResource GroupLabel}" Margin="12,0,0,8"/>
                   <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <ItemsControl x:Name="WinChips" ItemsSource="{Binding ItemsSource, ElementName=WinGroups}" Focusable="False">
                       <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                          <Button Style="{StaticResource RailBtn}" Tag="{Binding Key}" ToolTip="{Binding Title}">
+                          <Button Style="{StaticResource RailBtn}" AutomationProperties.Name="{Binding Title}" Tag="{Binding Key}" ToolTip="{Binding Title}">
                             <Grid>
                               <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                               <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                              <TextBlock Grid.RowSpan="2" Style="{StaticResource WinGroupGlyph}" FontSize="14" Width="22" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                              <TextBlock Grid.RowSpan="2" Style="{StaticResource WinGroupGlyph}" FontSize="14" Width="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
                               <TextBlock Grid.Column="1" Text="{Binding Title}" FontFamily="{StaticResource FontBody}" FontSize="12.5"
                                          Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                         TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                         TextWrapping="Wrap" VerticalAlignment="Center"/>
                               <TextBlock Grid.Column="2" FontFamily="{StaticResource FontMono}" FontSize="10.5" Foreground="{StaticResource Muted}"
                                          Margin="8,0,0,0" VerticalAlignment="Center">
                                 <Run Text="{Binding Applied, Mode=OneWay}"/><Run Text="/"/><Run Text="{Binding Total, Mode=OneWay}"/>
