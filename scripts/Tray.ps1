@@ -110,16 +110,16 @@ $tray.Add_MouseClick({ if ($_.Button -eq [System.Windows.Forms.MouseButtons]::Le
 $tray.Add_BalloonTipClicked({ Open-CgMain })
 
 # ------------------------------------------------------------
-#  Состояние защиты: отметка сторожа «жив» не старше 90 секунд
+#  Свежая отметка процесса сама по себе не подтверждает работу цикла.
 # ------------------------------------------------------------
 $script:Kind = ''
 function Update-TrayState {
     $g = Get-CgGuardInfo
-    $kind = 'none'
-    if ($g.Alive) { $kind = 'ok' } elseif ($null -ne $g.Age) { $kind = 'silent' }
+    $kind = Get-CgTrayGuardKind $g
     $text = switch ($kind) {
         'ok'     { T 'Защита работает' }
         'silent' { T 'Сторож не отвечает' }
+        'stuck'  { T 'Проверка задерживается' }
         default  { T 'Сторож не установлен' }
     }
     $miState.Text = $text
@@ -127,12 +127,12 @@ function Update-TrayState {
     if ($tip.Length -gt 63) { $tip = $tip.Substring(0, 63) }
     $tray.Text = $tip
     $icon = $icons.ok
-    if ($kind -eq 'silent') { $icon = $icons.silent }
+    if ($kind -in @('silent', 'stuck')) { $icon = $icons.silent }
     if ($script:Alarm) { $icon = $icons.alarm }
     $tray.Icon = $icon
     # Сторож замолчал на глазах — сказать один раз. Не при старте:
     # отметка старше 90 секунд сразу после загрузки — это ещё не сбой.
-    if ($kind -eq 'silent' -and $script:Kind -eq 'ok') {
+    if ($kind -eq 'silent' -and $script:Kind -in @('ok', 'stuck')) {
         $tray.ShowBalloonTip(10000, 'CookieGuard', (T 'Сторож не отвечает. Откройте окно — оно покажет, что случилось, и поднимет его.'), [System.Windows.Forms.ToolTipIcon]::Warning)
     }
     $script:Kind = $kind

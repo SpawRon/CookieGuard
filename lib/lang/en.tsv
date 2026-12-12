@@ -2500,3 +2500,7 @@ CookieGuard обезвредил угрозу	CookieGuard neutralised a threat
 задача наблюдателя была выключена — включена	watchdog task was disabled — enabled again
 сторож перезапущен	guard restarted
 сторож запущен напрямую	guard started directly
+проверка задерживается	check delayed
+Проверка задерживается	Check delayed
+больше 15 минут без завершённого прохода	no completed pass for over 15 minutes
+Сторож отвечает, но больше 15 минут не завершал проход. Данные защиты могут устареть.	The guard is responding but hasn't completed a pass in over 15 minutes. Protection details may be out of date.

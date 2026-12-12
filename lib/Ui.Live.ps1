@@ -69,6 +69,7 @@ function Set-CgPulse {
     if ($State -eq $script:CgPulseState) { return }
     $script:CgPulseState = $State
     $ui.PulseBase.Background = $(switch ($State) {
+        'stuck'  { New-CgTint $script:CgColor.Warn 110 }
         'old'    { New-CgTint $script:CgColor.Warn 110 }
         'silent' { New-CgTint $script:CgColor.Crit 130 }
         default  { New-CgBrush $script:CgColor.Line }
@@ -79,7 +80,13 @@ function Update-CgGuardPulse {
     $g = Get-CgGuardInfo
     $auto = $false
     try { $auto = [bool](Get-CgSettings).AutoProtect } catch { }
-    if ($g.Alive -and (Test-CgGuardCurrent)) {
+    # Отметка приходит отдельным потоком даже при остановке основного цикла.
+    if ($g.Stuck) {
+        $ui.StatusDot.Fill = (New-CgBrush $script:CgColor.Warn)
+        $ui.StatusGuard.Text = (T 'проверка задерживается')
+        $ui.StatusGuardBtn.ToolTip = (T 'Сторож отвечает, но больше 15 минут не завершал проход. Данные защиты могут устареть.')
+        Set-CgPulse 'stuck' $script:CgColor.Warn
+    } elseif ($g.Alive -and (Test-CgGuardCurrent)) {
         $ui.StatusDot.Fill = (New-CgBrush $script:CgColor.Ok)
         $ui.StatusGuard.Text = ((T 'сторож · {0} с') -f [int]$g.Age)
         $ui.StatusGuardBtn.ToolTip = (T 'Сторож работает от SYSTEM и отмечается каждые 15 секунд. Щелчок — страница «Защита».')
@@ -126,6 +133,7 @@ function Update-CgNavBadges {
         $v = Get-CgProtView
         switch ($v.State) {
             'silent' { Set-CgBadge $ui.NavBadgeGuard $ui.NavBadgeGuardText '!' 'crit' }
+            'stuck'  { Set-CgBadge $ui.NavBadgeGuard $ui.NavBadgeGuardText '!' 'warn' }
             'broken' { Set-CgBadge $ui.NavBadgeGuard $ui.NavBadgeGuardText "$($v.Bad.Count)" 'warn' }
             default  { Set-CgBadge $ui.NavBadgeGuard $ui.NavBadgeGuardText '' }
         }
@@ -163,7 +171,7 @@ function Update-CgHeroEmblem {
     $ok = ($View.State -in @('ok', 'blind'))
     $ui.HeroGlyph.Data = [System.Windows.Media.Geometry]::Parse($(if ($ok) { 'M8.2,12.2 L10.9,14.9 L16,9.6' } elseif ($View.State -eq 'off') { 'M8.5,12 L15.5,12' } else { 'M12,7.5 L12,13 M12,15.6 L12,16.4' }))
     foreach ($r in @($ui.HeroRing1, $ui.HeroRing2)) { $r.Stroke = (New-CgBrush $hex) }
-    $pulse = ($View.Guard.Alive -and $View.State -ne 'off')
+    $pulse = ($View.Guard.Alive -and $View.State -notin @('off', 'stuck'))
     if ($pulse -eq $script:CgHeroPulsing) { return }
     $script:CgHeroPulsing = $pulse
     # Луч радара обходит шар, пока сторож жив: видно с первого взгляда,
@@ -276,7 +284,8 @@ function Update-CgHeroParts {
     }
     $g = $View.Guard
     $txt = (T '{0} из {1} частей работают') -f $View.Ok, $View.Total
-    if ($g.Alive) { $txt += ' · ' + ((T 'сторож отметился {0} с назад') -f [int]$g.Age) }
+    if ($View.State -eq 'stuck') { $txt = (T 'больше 15 минут без завершённого прохода') }
+    elseif ($g.Alive) { $txt += ' · ' + ((T 'сторож отметился {0} с назад') -f [int]$g.Age) }
     elseif ($View.Auto) { $txt += ' · ' + (T 'сторож молчит') }
     $ui.HeroPartsText.Text = $txt
 }

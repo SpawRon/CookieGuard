@@ -437,7 +437,9 @@ function Update-Cards {
         $null = $ui.Cards.Children.Add((New-Card 'Аудит доступа к файлам' 'не видно' '#6D7493' 'Окну без прав не видно, а сторож не ответил'))
     }
     $g = $pv.Guard
-    if ($g.Alive -and (Test-CgGuardCurrent)) {
+    if ($g.Stuck) {
+        $null = $ui.Cards.Children.Add((New-Card 'Сторож' 'проверка задерживается' '#FFB648' 'больше 15 минут без завершённого прохода'))
+    } elseif ($g.Alive -and (Test-CgGuardCurrent)) {
         $null = $ui.Cards.Children.Add((New-Card 'Сторож' 'работает' '#36EBA6' ((T 'от SYSTEM · отметился {0} с назад') -f [int]$g.Age)))
     } elseif ($g.Alive) {
         $null = $ui.Cards.Children.Add((New-Card 'Сторож' 'старая версия' '#FFB648' 'Наблюдатель перезапустит его сам'))
@@ -558,6 +560,11 @@ function Update-CgHero {
     if ($BaselineDate) { $scanLine += ' ' + ((T 'Эталон снят {0} в {1}.') -f $BaselineDate.ToString('dd.MM.yyyy'), $BaselineDate.ToString('HH:mm')) }
 
     switch ($pv.State) {
+        'stuck' {
+            $ui.HeroHead.Text = (T 'Проверка задерживается')
+            $ui.HeroSub.Text = (T 'Сторож отвечает, но больше 15 минут не завершал проход. Данные защиты могут устареть.') + ' ' + $scanLine
+            return
+        }
         'silent' {
             $ui.HeroHead.Text = (T 'Сторож молчит')
             $ui.HeroSub.Text = (T 'Пока сторож не отмечается, за базами cookie никто не следит. Наблюдатель поднимет его сам — нажимать ничего не нужно.') + ' ' + $scanLine
@@ -2411,7 +2418,17 @@ $script:CgRecentDirty = $false
 $slowTimer = New-Object System.Windows.Threading.DispatcherTimer
 $slowTimer.Interval = [TimeSpan]::FromSeconds(5)
 $slowTimer.Add_Tick({
-    try { Update-CgGuardPulse } catch { }
+    try {
+        $wasStuck = $script:CgPulseState -eq 'stuck'
+        Update-CgGuardPulse
+        # Зависший цикл может не записать новый отчёт. При смене состояния
+        # перерисуем и обзор с защитой, пользуясь последним снимком опросов.
+        if ($wasStuck -ne ($script:CgPulseState -eq 'stuck')) {
+            $script:CgProbeServe = $true
+            try { Update-Cards; Update-CgAutoUi }
+            finally { $script:CgProbeServe = $false }
+        }
+    } catch { }
     try { Invoke-CgAutoHeal } catch { }
     try { if ($ui.Tabs.SelectedIndex -eq $script:CgPageByKey['mon']) { Update-CgMonHist } } catch { }
     # отчёт сторожа обновился — плиты защиты и плашка заголовка тоже

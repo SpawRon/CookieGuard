@@ -69,6 +69,43 @@ Set-Beat ('{0}|v2|4242|99|poll|{1}|0|{2}' -f $now.AddSeconds(-120).ToString('o')
 $g = Get-CgGuardInfo
 Check 'stale beat: dead, not busy, not stuck' (-not $g.Alive -and -not $g.Busy -and -not $g.Stuck) ($g | ConvertTo-Json -Compress)
 
+# Интерфейс читает тот же признак Stuck, что и наблюдатель.
+# Настоящее окно и задачи планировщика для этой проверки не нужны.
+& {
+    . (Join-Path $Root 'lib\Ui.Protect.ps1')
+    . (Join-Path $Root 'lib\Ui.Live.ps1')
+    function Get-CgSettings { @{ AutoProtect = $autoOn } }
+    function Get-CgGuardInfo { $sample }
+    function Get-CgProbeCached { @{ On = $true; Source = 'window' } }
+    function Test-CgGuardCurrent { $currentVersion }
+    function New-CgBrush($hex) { $hex }
+    function New-CgTint($hex, $alpha) { $hex }
+    function T($s) { $s }
+    $ui = @{ ChipAudit = @{}; ChipProtDot = @{}; ChipProtBtn = @{}; StatusDot = @{}
+             StatusGuard = @{}; StatusGuardBtn = @{}; PulseBase = @{} }
+    $autoOn = $true
+    $currentVersion = $true
+    $sample = @{ Alive = $true; Stuck = $true; Busy = $true; PassAge = 960; Age = 2 }
+    $view = Get-CgProtView
+    Update-CgProtChip $view
+    Update-CgGuardPulse
+    Check 'fresh beat with stalled pass: warning on overview and chip' ($view.State -eq 'stuck' -and $ui.ChipProtDot.Fill -eq $script:CgColor.Warn) $view.State
+    Check 'fresh beat with stalled pass: status does not show green' ($script:CgPulseState -eq 'stuck' -and $ui.StatusDot.Fill -eq $script:CgColor.Warn) $script:CgPulseState
+    $autoOn = $false
+    Check 'disabled protection takes precedence' ((Get-CgProtView).State -eq 'off')
+    $autoOn = $true
+    $sample.Stuck = $false
+    $sample.PassAge = 60
+    Update-CgGuardPulse
+    Check 'busy pass after recovery: healthy again' ((Get-CgProtView).State -eq 'ok' -and $script:CgPulseState -eq 'alive' -and $ui.StatusDot.Fill -eq $script:CgColor.Ok)
+    $currentVersion = $false
+    Update-CgGuardPulse
+    Check 'old version keeps its own message' ($script:CgPulseState -eq 'old')
+    $sample.Alive = $false
+    Update-CgGuardPulse
+    Check 'stale beat remains silent' ((Get-CgProtView).State -eq 'silent' -and $script:CgPulseState -eq 'silent')
+}
+
 '--- поток отметки (lib\native\Beat.cs)'
 Remove-Item -LiteralPath $hb -Force -ErrorAction SilentlyContinue
 try {
