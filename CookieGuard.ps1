@@ -180,12 +180,9 @@ foreach ($n in @('ChipAdmin','ChipAudit','ChipMon','BtnScan','BtnMon','Cards','B
                  # 4.0: небо окна, ядро обзора, метка раздела, страница «Windows»
                  'NavHeadTune','NavGlow',
                  'HeroSweep','HeroSweepFill','HeroSweepLine','HeroOrbit','InspScroll',
-                 'WinPage','WinScroll','WinRail','WinChips','WinGroups','WinRing','WinApplied','WinTotal',
-                 # 4.2.1: знак программы в заголовке — тот же значок, что у CookieGuard.exe
-                 'BrandIcon')) {
+                 'WinPage','WinScroll','WinRail','WinChips','WinGroups','WinRing','WinApplied','WinTotal')) {
     $ui[$n] = $win.FindName($n)
 }
-try { $ui.BrandIcon.Source = Get-CgIconImage } catch { }
 
 # ------------------------------------------------------------
 #  Состояние приложения
@@ -392,7 +389,7 @@ function Set-Busy {
 }
 
 function New-Card {
-    param([string]$Title, [string]$Value, [string]$Color = '#EEF0FB', [string]$Sub = '')
+    param([string]$Title, [string]$Value, [string]$Color = '#F1F3FF', [string]$Sub = '')
     $b = New-Object System.Windows.Controls.Border
     $b.Style = $win.FindResource('Tile')
     $sp = New-Object System.Windows.Controls.StackPanel
@@ -405,7 +402,7 @@ function New-Card {
     $t1.Text = (T $Title); $t1.FontSize = 12
     $t1.FontFamily = $win.FindResource('FontLabel')
     $t1.TextTrimming = 'CharacterEllipsis'
-    $t1.Foreground = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#6D7493'))
+    $t1.Foreground = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#A2B0D1'))
     $null = $hd.Children.Add($t1)
     $t2 = New-Object System.Windows.Controls.TextBlock
     $t2.Text = (T $Value); $t2.FontSize = 20; $t2.FontWeight = 'SemiBold'; $t2.Margin = '0,10,0,0'
@@ -417,7 +414,7 @@ function New-Card {
         $t3 = New-Object System.Windows.Controls.TextBlock
         $t3.Text = (T $Sub); $t3.FontSize = 11; $t3.Margin = '0,4,0,0'; $t3.TextWrapping = 'Wrap'
         $t3.FontFamily = $win.FindResource('FontMono')
-        $t3.Foreground = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#6D7493'))
+        $t3.Foreground = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#A2B0D1'))
         $null = $sp.Children.Add($t3)
     }
     $b.Child = $sp
@@ -438,7 +435,7 @@ function Update-Cards {
     } elseif ($fa -and $fa.On -eq $false) {
         $null = $ui.Cards.Children.Add((New-Card 'Аудит доступа к файлам' 'выключен' '#FF4F7B' ((T 'Без него не видно, кто брал cookie') + $by)))
     } else {
-        $null = $ui.Cards.Children.Add((New-Card 'Аудит доступа к файлам' 'не видно' '#6D7493' 'Окну без прав не видно, а сторож не ответил'))
+        $null = $ui.Cards.Children.Add((New-Card 'Аудит доступа к файлам' 'не видно' '#A2B0D1' 'Окну без прав не видно, а сторож не ответил'))
     }
     $g = $pv.Guard
     if ($g.Stuck) {
@@ -450,7 +447,7 @@ function Update-Cards {
     } elseif ($pv.Auto) {
         $null = $ui.Cards.Children.Add((New-Card 'Сторож' 'молчит' '#FF4F7B' 'Не отмечался больше полутора минут'))
     } else {
-        $null = $ui.Cards.Children.Add((New-Card 'Сторож' 'не установлен' '#6D7493' 'Без автозащиты наблюдение — только при открытом окне'))
+        $null = $ui.Cards.Children.Add((New-Card 'Сторож' 'не установлен' '#A2B0D1' 'Без автозащиты наблюдение — только при открытом окне'))
     }
     Update-CgProtChip $pv
 
@@ -473,7 +470,7 @@ function Update-Cards {
             $null = $ui.Cards.Children.Add((New-Card 'Антивирус' 'выключен' '#FF4F7B' $sub))
         }
         default {
-            $null = $ui.Cards.Children.Add((New-Card 'Антивирус' 'неизвестно' '#6D7493' 'Не удалось опросить Defender'))
+            $null = $ui.Cards.Children.Add((New-Card 'Антивирус' 'неизвестно' '#A2B0D1' 'Не удалось опросить Defender'))
         }
     }
 
@@ -490,13 +487,13 @@ function Update-Cards {
 
     $brs = Get-CgBrowsers
     $tfCount = Use-CgProbe 'targets'
-    $null = $ui.Cards.Children.Add((New-Card 'Под наблюдением' ("{0} файлов" -f $tfCount) '#EEF0FB' (($brs | ForEach-Object { $_.Name }) -join ', ')))
+    $null = $ui.Cards.Children.Add((New-Card 'Под наблюдением' ("{0} файлов" -f $tfCount) '#F1F3FF' (($brs | ForEach-Object { $_.Name }) -join ', ')))
 
     $bd = Get-CgBaselineDate
     if ($bd) {
         $null = $ui.Cards.Children.Add((New-Card 'Эталон системы' $bd.ToString('dd.MM.yyyy') '#36EBA6' ('снят в ' + $bd.ToString('HH:mm'))))
     } else {
-        $null = $ui.Cards.Children.Add((New-Card 'Эталон системы' 'не снят' '#6D7493' 'Изменения в системе не отслеживаются'))
+        $null = $ui.Cards.Children.Add((New-Card 'Эталон системы' 'не снят' '#A2B0D1' 'Изменения в системе не отслеживаются'))
     }
 
     if ($app.LastScan) {
@@ -505,7 +502,7 @@ function Update-Cards {
         $col = '#36EBA6'; if ($w) { $col = '#FFB648' }; if ($c) { $col = '#FF4F7B' }
         $null = $ui.Cards.Children.Add((New-Card 'Последняя проверка' ("{0} критичных, {1} внимание" -f $c, $w) $col $app.LastScan.ToString('dd.MM.yyyy HH:mm')))
     } else {
-        $null = $ui.Cards.Children.Add((New-Card 'Последняя проверка' 'не выполнялась' '#6D7493' 'Нажмите «Проверить систему»'))
+        $null = $ui.Cards.Children.Add((New-Card 'Последняя проверка' 'не выполнялась' '#A2B0D1' 'Нажмите «Проверить систему»'))
     }
 
     Update-CgHero $bd
@@ -606,7 +603,7 @@ $script:CgSevMap = @{
     'WARN' = @('ТРЕБУЕТ ВНИМАНИЯ', '#FFB648')
     'NOTE' = @('ЗАМЕТКА',          '#6BB6FF')
     'OK'   = @('НОРМА',            '#36EBA6')
-    'INFO' = @('СВЕДЕНИЯ',         '#6D7493')
+    'INFO' = @('СВЕДЕНИЯ',         '#A2B0D1')
 }
 
 function Show-Detail {
@@ -626,7 +623,7 @@ function Show-Detail {
     $sev = ''
     if ($Item.PSObject.Properties['Severity']) { $sev = [string]$Item.Severity }
     $m = $script:CgSevMap[$sev]
-    if (-not $m) { $m = @('ПОДРОБНОСТИ', '#6D7493') }
+    if (-not $m) { $m = @('ПОДРОБНОСТИ', '#A2B0D1') }
     $ui.InspKind.Text = (T $m[0])
     $ui.InspKind.Foreground = $m[1]
 
@@ -1089,7 +1086,7 @@ function Update-DnsStats {
         $ui.DnsStats.Foreground = '#FFB648'
     } else {
         $ui.DnsStats.Text = (T "выключен (сейчас: $($st[0].ServersText))")
-        $ui.DnsStats.Foreground = '#6D7493'
+        $ui.DnsStats.Foreground = '#A2B0D1'
     }
 }
 
@@ -1246,7 +1243,7 @@ function Update-GuardStats {
         else { $ui.GuardStats.Text = (T 'установлен (сердцебиения пока нет)'); $ui.GuardStats.Foreground = '#FFB648' }
     } else {
         $ui.GuardStats.Text = (T 'не установлен — защита только при открытом окне')
-        $ui.GuardStats.Foreground = '#6D7493'
+        $ui.GuardStats.Foreground = '#A2B0D1'
     }
     Sync-CgToggles
 }
@@ -1357,7 +1354,7 @@ $monScript = {
 
 function Set-CgMonChip {
     if (-not $sync.Running) {
-        $ui.ChipMon.Text = (T 'монитор: остановлен'); $ui.ChipMon.Foreground = '#6D7493'
+        $ui.ChipMon.Text = (T 'монитор: остановлен'); $ui.ChipMon.Foreground = '#A2B0D1'
     } elseif ($sync.Mode -eq 'guard') {
         $ui.ChipMon.Text = (T 'монитор: от сторожа'); $ui.ChipMon.Foreground = '#36EBA6'
     } else {
@@ -1941,7 +1938,7 @@ function Update-CgAdStats {
     elseif ($st.Copied) { $parts += 'списки опасных сайтов ещё не скачаны' }
     if ($st.Copied -and -not $st.Task) { $parts += 'сами списки не обновляются: задачи «CookieGuard Lists» нет' }
     $ui.AdStats.Text = ((@($parts) | ForEach-Object { $x = "$(T $_)"; $x.Substring(0, 1).ToUpper() + $x.Substring(1) }) -join '. ') + '.'
-    if (@($st.LoadedIn).Count) { $ui.AdStats.Foreground = '#36EBA6' } else { $ui.AdStats.Foreground = '#6D7493' }
+    if (@($st.LoadedIn).Count) { $ui.AdStats.Foreground = '#36EBA6' } else { $ui.AdStats.Foreground = '#A2B0D1' }
 }
 
 function Open-CgAdBlockSteps {
@@ -2715,6 +2712,7 @@ function New-CgAnim {
     param([double]$To, [int]$Ms)
     $a = New-Object System.Windows.Media.Animation.DoubleAnimation
     $a.To = $To
+    if (-not (Test-CgMotion)) { $Ms = 0 }
     $a.Duration = New-Object System.Windows.Duration ([TimeSpan]::FromMilliseconds($Ms))
     $a.EasingFunction = $script:CgEase
     return $a
@@ -2783,7 +2781,14 @@ function Set-CgNavCollapsed {
     $mini = 'Collapsed'
     if ($On) { $lbl = 'Collapsed'; $mini = 'Visible' }
 
-    foreach ($t in $script:CgNavLabels) { $t.Visibility = $lbl }
+    $ui.Nav.Tag = if ($On) { 'compact' } else { $null }
+    foreach ($t in $script:CgNavLabels) {
+        $t.Visibility = $lbl
+        $item = $t.Parent.Parent
+        if ($item -is [Windows.Controls.ListBoxItem]) {
+            $item.ToolTip = if ($On) { $t.Text } else { $null }
+        }
+    }
     $ui.NavSettingsLabel.Visibility = $lbl
     $ui.NavVersion.Visibility = $lbl
     Update-CgNavBadges
@@ -2866,7 +2871,7 @@ function Get-CgGridFor {
 function Add-CgSearchResult {
     param([string]$Title, [string]$Sub, [string]$Page, $Row)
     $li = New-Object System.Windows.Controls.ListBoxItem
-    $li.Padding = '9,6'
+    $li.Padding = '10,4'
     $sp = New-Object System.Windows.Controls.StackPanel
     $t1 = New-Object System.Windows.Controls.TextBlock
     $t1.Text = $Title
@@ -2876,7 +2881,7 @@ function Add-CgSearchResult {
     $t2.FontSize = 11
     $t2.Margin = '0,2,0,0'
     $t2.TextTrimming = 'CharacterEllipsis'
-    $t2.Foreground = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#6D7493'))
+    $t2.Foreground = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#A2B0D1'))
     $null = $sp.Children.Add($t1)
     $null = $sp.Children.Add($t2)
     $li.Content = $sp
@@ -2997,7 +3002,7 @@ function Update-CgVersionText {
     } else {
         $ui.UpdStats.Text = (T 'версия не отмечена — нажмите «Проверить»')
     }
-    $ui.UpdStats.Foreground = '#6D7493'
+    $ui.UpdStats.Foreground = '#A2B0D1'
     $script:CgPendingUpdate = $null
 }
 
@@ -3025,7 +3030,7 @@ $ui.BtnUpdCheck.Add_Click({
     $when = ''
     if ($r.Latest.Date) { $when = $r.Latest.Date.ToLocalTime().ToString('dd.MM.yyyy HH:mm') }
     $ui.UpdStats.Text = ((T 'есть обновление: {0} от {1}') -f $r.Latest.Short, $when)
-    $ui.UpdStats.Foreground = '#8E7CFF'
+    $ui.UpdStats.Foreground = '#B4A7FF'
     Set-Status ('Доступно обновление: ' + $r.Latest.Message)
 })
 
@@ -3168,7 +3173,7 @@ function Sync-CgToggles {
 # Плиты частей автозащиты, самопочинка и ответ сторожа — в lib\Ui.Protect.ps1
 
 function New-CgText {
-    param([string]$Text, [double]$Size = 13, [string]$Color = '#EEF0FB', [string]$Margin = '0')
+    param([string]$Text, [double]$Size = 13, [string]$Color = '#F1F3FF', [string]$Margin = '0')
     $t = New-Object System.Windows.Controls.TextBlock
     $t.Text = $Text; $t.FontSize = $Size; $t.Foreground = $Color; $t.TextWrapping = 'Wrap'; $t.Margin = $Margin
     return $t

@@ -36,7 +36,7 @@ function New-CgTimelineLayer {
             <Setter TargetName="hit" Property="Background" Value="#35B3A8FF"/>
           </Trigger>
           <Trigger Property="IsKeyboardFocused" Value="True">
-            <Setter TargetName="hit" Property="BorderBrush" Value="#EEF0FB"/>
+            <Setter TargetName="hit" Property="BorderBrush" Value="#F1F3FF"/>
           </Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate>
@@ -49,7 +49,7 @@ function New-CgTimelineLayer {
         Axis = [Windows.Media.Pen]::new('#667193', 1)
         Major = [Windows.Media.Pen]::new('#8793B9', 1)
         Minor = [Windows.Media.Pen]::new('#444C6B', 1)
-        Beam = [Windows.Media.Pen]::new('#B3A8FF', 2)
+        Beam = [Windows.Media.Pen]::new('#D2C9FF', 2)
         Trail = [Windows.Media.LinearGradientBrush]::new([Windows.Media.Color]'#00AC9BFF', [Windows.Media.Color]'#45AC9BFF', 0.0)
         Font = [Windows.Media.Typeface]::new('Segoe UI')
         Bold = [Windows.Media.Typeface]::new('Segoe UI Semibold')
@@ -153,13 +153,13 @@ function Write-CgTimelineScale {
         }
         $DC.DrawLine($Layer.Major, [Windows.Point]::new($x, 40), [Windows.Point]::new($x, 54))
         if ($tick.Minute % $step -ne 0 -or $x -lt 65 -or $x -gt ($Width - 65)) { continue }
-        $label = New-CgTimelineLabel $tick.ToString('HH\:mm') $Layer.Font 12 '#A9AFC9'
+        $label = New-CgTimelineLabel $tick.ToString('HH\:mm') $Layer.Font 12 '#BCC7E4'
         $DC.DrawText($label, [Windows.Point]::new(($x - $label.Width / 2), 63))
     }
     foreach ($edge in @(0, 1)) {
         $x = 16.5 + $edge * ($Width - 33)
         $DC.DrawLine($Layer.Major, [Windows.Point]::new($x, 36), [Windows.Point]::new($x, 56))
-        $label = New-CgTimelineLabel $Start.AddMinutes(16 * $edge).ToString('HH\:mm') $Layer.Bold 12 '#EEF0FB'
+        $label = New-CgTimelineLabel $Start.AddMinutes(16 * $edge).ToString('HH\:mm') $Layer.Bold 12 '#F1F3FF'
         $DC.DrawText($label, [Windows.Point]::new((1 + $edge * ($Width - 2 - $label.Width)), 63))
     }
 }
@@ -185,7 +185,7 @@ function Write-CgTimelineHeader {
     foreach ($level in 'WARN', 'CRIT') {
         if (-not $Events[$level]) { continue }
         $name = if ($level -eq 'CRIT') { T 'Критично' } else { T 'Внимание' }
-        $label = New-CgTimelineLabel "$name  $($Events[$level])" $layer.Bold 12 '#EEF0FB'
+        $label = New-CgTimelineLabel "$name  $($Events[$level])" $layer.Bold 12 '#F1F3FF'
         $legend += @{ Label = $label; Level = $level }
         $span += 34 + $label.Width
     }
@@ -198,7 +198,7 @@ function Write-CgTimelineHeader {
         }
     } else {
         $text = if ($Scan) { T 'Нет тревог' } else { T 'Нет проверок и тревог' }
-        $label = New-CgTimelineLabel $text $layer.Font 13 '#A9AFC9'
+        $label = New-CgTimelineLabel $text $layer.Font 13 '#BCC7E4'
         $x = if ($scanLeft) { $Width - $label.Width - 1 } else { 1 }
         $DC.DrawText($label, [Windows.Point]::new($x, 5))
     }
@@ -207,7 +207,7 @@ function Write-CgTimelineHeader {
     # Подпись и легенда занимают разные половины. Даже при совпадении
     # с событием доступна вся подпись проверки и видно её точное время.
     $name = (T 'Ручная проверка') + '  ' + $Scan.ToString('HH\:mm\:ss')
-    $label = New-CgTimelineLabel $name $layer.Bold 13 '#B3A8FF'
+    $label = New-CgTimelineLabel $name $layer.Bold 13 '#D2C9FF'
     $w = $label.Width + 16
     $lo = if ($scanLeft) { 0 } else { $Width / 2 }
     $left = [math]::Max([double]$lo, [math]::Min(($lo + $Width / 2 - $w), ($ScanX - $w / 2)))
@@ -229,12 +229,12 @@ function Write-CgTimelineHeader {
         $room = [math]::Min([double]$room, [math]::Abs($group.X - $x))
     }
     if ($room -lt 22) {
-        $DC.DrawEllipse('#B3A8FF', $null, [Windows.Point]::new($x, 27), 4, 4)
+        $DC.DrawEllipse('#D2C9FF', $null, [Windows.Point]::new($x, 27), 4, 4)
         return
     }
     $center = [Windows.Point]::new($x, 44.5)
     $DC.DrawEllipse('#111527', $layer.Beam, $center, 7, 7)
-    $DC.DrawEllipse('#EEF0FB', $null, $center, 3, 3)
+    $DC.DrawEllipse('#F1F3FF', $null, $center, 3, 3)
     if ($room -lt 30) { return }
     Set-CgTimelineButton $Canvas 'beam' $null $tip ($x - 14) 30 28
 }

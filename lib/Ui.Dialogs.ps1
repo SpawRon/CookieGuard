@@ -202,14 +202,14 @@ function Show-CgTrustDialog {
         $t1.Text = T "$($o.Title)"
         $t1.FontSize = 13.5
         $t1.FontWeight = 'SemiBold'
-        $t1.Foreground = '#EEF0FB'
+        $t1.Foreground = $w.FindResource('Text')
         $t1.TextWrapping = 'Wrap'
         $t2 = New-Object System.Windows.Controls.TextBlock
         $t2.Text = T "$($o.Hint)"
         $t2.FontSize = 12
         $t2.Margin = '0,4,0,0'
         $t2.TextWrapping = 'Wrap'
-        $t2.Foreground = $(if ($o.Safe -eq 'risky') { '#FFB648' } else { '#6D7493' })
+        $t2.Foreground = if ($o.Safe -eq 'risky') { $w.FindResource('Warn') } else { $w.FindResource('TextDim') }
         $null = $sp.Children.Add($t1)
         $null = $sp.Children.Add($t2)
         $r.Content = $sp
@@ -276,7 +276,6 @@ function Show-CgChecklistDialog {
     $i = 0
     foreach ($it in @($Items)) {
         $cb = New-Object System.Windows.Controls.CheckBox
-        $cb.Margin = '14,8,14,8'
         $cb.VerticalAlignment = 'Top'
         $cb.IsChecked = [bool]$it.Checked
         $cb.Tag = $i
@@ -284,7 +283,7 @@ function Show-CgChecklistDialog {
         $t1 = New-Object System.Windows.Controls.TextBlock
         $t1.Text = T "$($it.Title)"
         $t1.TextWrapping = 'Wrap'
-        $t1.Foreground = $(if ($it.Risky) { '#FFB648' } else { '#EEF0FB' })
+        $t1.Foreground = if ($it.Risky) { $w.FindResource('Warn') } else { $w.FindResource('Text') }
         $null = $sp.Children.Add($t1)
         if ($it.Sub) {
             $t2 = New-Object System.Windows.Controls.TextBlock
@@ -292,7 +291,7 @@ function Show-CgChecklistDialog {
             $t2.FontSize = 11.5
             $t2.TextWrapping = 'Wrap'
             $t2.Margin = '0,2,0,0'
-            $t2.Foreground = '#6D7493'
+            $t2.Foreground = $w.FindResource('TextDim')
             $null = $sp.Children.Add($t2)
         }
         $sp.MaxWidth = 520

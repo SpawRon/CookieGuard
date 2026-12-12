@@ -1,5 +1,23 @@
 # Changelog
 
+## 4.4.0 — 2026-12-12
+
+### A consistent interface across CookieGuard
+All 16 pages and five dialogs now share the night landscape, lavender controls and
+typography introduced on Home. The owl stays on Home. A different symbol marks each
+section, from Protection to the Windows settings.
+
+- Hover highlights follow the rounded corners of each control. Keyboard focus stays
+  visible, and selected rows remain highlighted when you move to an action.
+- Tables give more space to long names and paths. Hover over shortened values to read
+  them in full. At narrow widths, scroll across the table to reach other columns.
+- Quarantine separates permanent deletion from Restore. The confirmation remains in place.
+- Switches show their current state even with animations off. Page and panel transitions
+  respect the existing reduced motion setting.
+
+The redesign keeps the existing protection rules, quarantine, and Windows controls.
+Both Russian and English are supported.
+
 ## 4.3.0 — 2026-12-12
 
 ### See the last 16 minutes on Home

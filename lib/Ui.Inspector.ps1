@@ -26,7 +26,7 @@ function Get-CgNodeBrush {
         'WARN' { return '#FFB648' }
         'OK'   { return '#36EBA6' }
         'NOTE' { return '#6BB6FF' }
-        default { return '#A9AFC9' }
+        default { return '#B8C3E2' }
     }
 }
 
@@ -42,7 +42,7 @@ function New-CgTreeItem {
     # квадрат важности, как в таблицах главного окна: цвет строки
     # легко списать на тему, а пометка читается как пометка
     $dot = New-Object System.Windows.Shapes.Rectangle
-    $dot.Width = 6; $dot.Height = 6
+    $dot.Width = 8; $dot.Height = 8; $dot.RadiusX = 2; $dot.RadiusY = 2
     $dot.Margin = '0,0,9,0'
     $dot.VerticalAlignment = 'Center'
     $dot.Fill = (New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString((Get-CgNodeBrush $Node.Severity))))

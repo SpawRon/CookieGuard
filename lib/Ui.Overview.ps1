@@ -17,8 +17,26 @@ function Initialize-CgOverview {
             $brush.Stretch = $layer.Stretch
             $brush.Freeze()
             $layer.Element.Background = $brush
+            if ($layer.Element -eq $ui.HeroNight) {
+                # Кадр горизонта из уже загруженного фона, без повторного чтения файла.
+                $sky = [Windows.Media.ImageBrush]::new($image)
+                $sky.ViewboxUnits = 'RelativeToBoundingBox'
+                $sky.Viewbox = [Windows.Rect]::new(0.06, 0.41, 0.94, 0.54)
+                $sky.Stretch = 'UniformToFill'
+                $sky.AlignmentY = 'Bottom'
+                $sky.Freeze()
+                $ui.Tabs.Resources['SectionSky'] = $sky
+            }
         } catch { Write-Verbose "CookieGuard: $($_.Exception.Message)" }
     }
+    # ClipToBounds обрезает только прямоугольник. Все слои сцены,
+    # в том числе повёрнутая сова, должны оставаться внутри скругления.
+    $ui.HeroScene.Add_SizeChanged({
+        param($sender, $e)
+        $bounds = [Windows.Rect]::new($e.NewSize)
+        $r = [double]$sender.FindResource('PanelRadius').TopLeft
+        $sender.Clip = [Windows.Media.RectangleGeometry]::new($bounds, $r, $r)
+    })
     $ui.HeroScene.Add_MouseMove({
         param($sender, $e)
         if (-not $script:CgHeroPulsing -or -not (Test-CgMotion)) { return }

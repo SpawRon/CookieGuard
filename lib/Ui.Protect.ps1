@@ -41,8 +41,8 @@ $script:CgPartTitle = @{
 
 # Смысловые цвета — те же строки, что в теме (ui\Theme.xaml)
 $script:CgColor = @{
-    Ok = '#36EBA6'; Warn = '#FFB648'; Crit = '#FF4F7B'; Note = '#6BB6FF'; Muted = '#6D7493'
-    Text = '#EEF0FB'; Dim = '#A9AFC9'; Accent = '#8E7CFF'; Line = '#1FA4B0FF'; Strong = '#33A4B0FF'
+    Ok = '#36EBA6'; Warn = '#FFB648'; Crit = '#FF4F7B'; Note = '#6BB6FF'; Muted = '#A2B0D1'
+    Text = '#F1F3FF'; Dim = '#BCC7E4'; Accent = '#B4A7FF'; Line = '#2BABC0FF'; Strong = '#4FB1BFFF'
 }
 
 function New-CgBrush {
@@ -139,16 +139,17 @@ function Update-CgAutoUi {
         if ($broken) { $tile.Background = (New-CgTint $script:CgColor.Crit 22); $tile.BorderBrush = (New-CgTint $script:CgColor.Crit 90) }
 
         $grid = New-Object System.Windows.Controls.Grid
-        foreach ($h in @('Auto', '*')) {
+        foreach ($h in @('Auto', '*', 'Auto')) {
             $rd = New-Object System.Windows.Controls.RowDefinition
             $rd.Height = $(if ($h -eq '*') { New-Object System.Windows.GridLength(1, 'Star') } else { [System.Windows.GridLength]::Auto })
             $null = $grid.RowDefinitions.Add($rd)
         }
 
-        # голова: квадрат состояния со знаком и название
+        # Значок и название части занимают всю ширину. Источник ответа
+        # расположен внизу, чтобы длинные названия оставались читаемыми.
         $head = New-Object System.Windows.Controls.DockPanel
         $sq = New-Object System.Windows.Controls.Border
-        $sq.Width = 26; $sq.Height = 26; $sq.CornerRadius = 13; $sq.Margin = '0,0,12,0'; $sq.VerticalAlignment = 'Center'; $sq.BorderThickness = 1
+        $sq.Width = 24; $sq.Height = 24; $sq.CornerRadius = 12; $sq.Margin = '0,0,10,0'; $sq.VerticalAlignment = 'Center'; $sq.BorderThickness = 1
         $gl = New-Object System.Windows.Controls.TextBlock
         $gl.FontFamily = 'Segoe Fluent Icons, Segoe MDL2 Assets'; $gl.FontSize = 10
         $gl.HorizontalAlignment = 'Center'; $gl.VerticalAlignment = 'Center'
@@ -166,29 +167,27 @@ function Update-CgAutoUi {
         $sq.Child = $gl
         [System.Windows.Controls.DockPanel]::SetDock($sq, 'Left')
         $null = $head.Children.Add($sq)
-        # чей ответ — в углу плиты, моноширинной меткой
+        # Метка источника и время ответа в подсказке.
         $src = New-Object System.Windows.Controls.TextBlock
-        $src.FontFamily = $win.FindResource('FontMono'); $src.FontSize = 10
-        $src.Margin = '10,4,0,0'; $src.VerticalAlignment = 'Top'
+        $src.FontFamily = $win.FindResource('FontMono'); $src.FontSize = 11
+        $src.HorizontalAlignment = 'Right'; $src.VerticalAlignment = 'Center'
         [System.Windows.Controls.DockPanel]::SetDock($src, 'Right')
         switch ("$($p.Source)") {
             'guard' { $src.Text = (T 'СТОРОЖ'); $src.Foreground = (New-CgBrush $script:CgColor.Note); $src.ToolTip = ((T 'Ответ сторожа: он проверяет от имени SYSTEM. Ответу {0} с.') -f [int]$p.Age) }
             'local' { $src.Text = (T 'ОКНО');   $src.Foreground = (New-CgBrush $script:CgColor.Muted); $src.ToolTip = (T 'Проверено самим окном') }
             default { $src.Text = '' }
         }
-        $null = $head.Children.Add($src)
         $title = $script:CgPartTitle[$p.Key]; if (-not $title) { $title = $p.Name }
         $tt = New-CgText (T $title) 14.5 $script:CgColor.Text
-        $tt.VerticalAlignment = 'Center'
-        # плиты не меньше трёх в ряд — заголовок переносится, а не режется
+        $tt.VerticalAlignment = 'Center'; $tt.FontWeight = 'SemiBold'
         $null = $head.Children.Add($tt)
         $null = $grid.Children.Add($head)
 
         $body = New-Object System.Windows.Controls.StackPanel
-        $body.Margin = '38,6,0,0'
+        $body.Margin = '0,8,0,0'
         [System.Windows.Controls.Grid]::SetRow($body, 1)
         $line = $script:CgPartShort[$p.Key]; if (-not $line) { $line = $p.Why }
-        $lt = New-CgText (T $line) 12.5 $script:CgColor.Dim
+        $lt = New-CgText (T $line) 13 $script:CgColor.Dim
         $lt.ToolTip = (T $p.Why)
         $null = $body.Children.Add($lt)
 
@@ -200,25 +199,35 @@ function Update-CgAutoUi {
         }
 
         # низ плиты: сколько (файлов, мегабайт, агентов на связи)
+        $foot = New-Object System.Windows.Controls.DockPanel
+        $foot.Margin = '0,10,0,0'
+        if ($src.Text) { $null = $foot.Children.Add($src) }
         if ($p.Note) {
             $nt = New-Object System.Windows.Controls.TextBlock
-            $nt.FontFamily = $win.FindResource('FontMono'); $nt.FontSize = 11; $nt.Margin = '0,12,0,0'
+            $nt.FontFamily = $win.FindResource('FontMono'); $nt.FontSize = 11; $nt.Margin = '0,0,8,0'
             $nt.Foreground = (New-CgBrush $script:CgColor.Dim); $nt.TextTrimming = 'CharacterEllipsis'
             $nt.Text = (T "$($p.Note)")
-            $null = $body.Children.Add($nt)
+            $nt.ToolTip = $nt.Text
+            $null = $foot.Children.Add($nt)
+        }
+        if ($foot.Children.Count) {
+            [System.Windows.Controls.Grid]::SetRow($foot, 2)
+            $null = $grid.Children.Add($foot)
         }
         $null = $grid.Children.Add($body)
 
         $tile.Child = $grid
-        # Плиты проявляются по очереди: видно, что состояние только что
-        # пересчитано, а не висит с прошлого раза.
-        $tile.Opacity = 0
-        $tr = New-Object System.Windows.Media.TranslateTransform(0, 8)
-        $tile.RenderTransform = $tr
-        $a1 = New-CgAnim 1 260; $a1.BeginTime = [TimeSpan]::FromMilliseconds(24 * $i)
-        $a2 = New-CgAnim 0 320; $a2.BeginTime = [TimeSpan]::FromMilliseconds(24 * $i)
-        $tile.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $a1)
-        $tr.BeginAnimation([System.Windows.Media.TranslateTransform]::YProperty, $a2)
+        if (Test-CgMotion) {
+            # Плиты проявляются по очереди: видно, что состояние только что
+            # пересчитано, а не висит с прошлого раза.
+            $tile.Opacity = 0
+            $tr = New-Object System.Windows.Media.TranslateTransform(0, 8)
+            $tile.RenderTransform = $tr
+            $a1 = New-CgAnim 1 260; $a1.BeginTime = [TimeSpan]::FromMilliseconds(24 * $i)
+            $a2 = New-CgAnim 0 320; $a2.BeginTime = [TimeSpan]::FromMilliseconds(24 * $i)
+            $tile.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $a1)
+            $tr.BeginAnimation([System.Windows.Media.TranslateTransform]::YProperty, $a2)
+        }
         $null = $ui.AutoParts.Children.Add($tile)
         $i++
     }
