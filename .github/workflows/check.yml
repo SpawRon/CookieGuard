@@ -70,6 +70,14 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -File tests\Guard.Tests.ps1
           if ($LASTEXITCODE) { exit 1 }
 
+      - name: Overview, timeline and translations
+        shell: powershell
+        run: |
+          foreach ($suite in 'Overview', 'Timeline', 'Lang') {
+            powershell -STA -NoProfile -ExecutionPolicy Bypass -File "tests\$suite.Tests.ps1"
+            if ($LASTEXITCODE) { exit 1 }
+          }
+
       - name: Launcher compiles
         shell: powershell
         run: |

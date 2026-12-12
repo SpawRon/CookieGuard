@@ -16,6 +16,15 @@ $script:CgNoteLimit = 256KB
 
 function Get-CgNotePath { Join-Path (Get-CgDir 'state') 'notify.jsonl' }
 
+# Для трея достаточно снимка сторожа, без создания окна и значка в тестах.
+function Get-CgTrayGuardKind {
+    param($Guard)
+    if ($Guard.Stuck) { return 'stuck' }
+    if ($Guard.Alive) { return 'ok' }
+    if ($null -ne $Guard.Age) { return 'silent' }
+    return 'none'
+}
+
 # Записка для значка: одна строка JSON. Пишут сторож (SYSTEM) и окно
 # (администратор), читает значок (обычные права: чтение у папки state
 # есть у всех пользователей). Файл больше 256 КБ уходит в .old.

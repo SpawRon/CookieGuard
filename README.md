@@ -66,7 +66,7 @@ someone can watch. CookieGuard watches all of them at once:
 
 ## Inside the app
 
-<img src="docs/assets/readme/screens/overview.en.png" width="100%" alt="CookieGuard overview: the live core shows every part of the protection as an arc, with findings, recent alerts and status">
+<img src="docs/assets/readme/screens/overview.en.png" width="100%" alt="CookieGuard overview with sample data showing the guard status, the latest alert and the last 16 minutes of activity.">
 
 <table>
 <tr>

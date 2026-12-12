@@ -69,6 +69,7 @@ function Set-CgPulse {
     if ($State -eq $script:CgPulseState) { return }
     $script:CgPulseState = $State
     $ui.PulseBase.Background = $(switch ($State) {
+        'stuck'  { New-CgTint $script:CgColor.Warn 110 }
         'old'    { New-CgTint $script:CgColor.Warn 110 }
         'silent' { New-CgTint $script:CgColor.Crit 130 }
         default  { New-CgBrush $script:CgColor.Line }
@@ -79,7 +80,13 @@ function Update-CgGuardPulse {
     $g = Get-CgGuardInfo
     $auto = $false
     try { $auto = [bool](Get-CgSettings).AutoProtect } catch { }
-    if ($g.Alive -and (Test-CgGuardCurrent)) {
+    # Отметка приходит отдельным потоком даже при остановке основного цикла.
+    if ($g.Stuck) {
+        $ui.StatusDot.Fill = (New-CgBrush $script:CgColor.Warn)
+        $ui.StatusGuard.Text = (T 'проверка задерживается')
+        $ui.StatusGuardBtn.ToolTip = (T 'Сторож отвечает, но больше 15 минут не завершал проход. Данные защиты могут устареть.')
+        Set-CgPulse 'stuck' $script:CgColor.Warn
+    } elseif ($g.Alive -and (Test-CgGuardCurrent)) {
         $ui.StatusDot.Fill = (New-CgBrush $script:CgColor.Ok)
         $ui.StatusGuard.Text = ((T 'сторож · {0} с') -f [int]$g.Age)
         $ui.StatusGuardBtn.ToolTip = (T 'Сторож работает от SYSTEM и отмечается каждые 15 секунд. Щелчок — страница «Защита».')
@@ -126,6 +133,7 @@ function Update-CgNavBadges {
         $v = Get-CgProtView
         switch ($v.State) {
             'silent' { Set-CgBadge $ui.NavBadgeGuard $ui.NavBadgeGuardText '!' 'crit' }
+            'stuck'  { Set-CgBadge $ui.NavBadgeGuard $ui.NavBadgeGuardText '!' 'warn' }
             'broken' { Set-CgBadge $ui.NavBadgeGuard $ui.NavBadgeGuardText "$($v.Bad.Count)" 'warn' }
             default  { Set-CgBadge $ui.NavBadgeGuard $ui.NavBadgeGuardText '' }
         }
@@ -154,6 +162,9 @@ function Update-CgHeroEmblem {
     if (-not $ui.HeroShield) { return }
     if (-not $View) { $View = Get-CgProtView }
     $hex = $View.Color
+    $ui.HeroBeat.Stroke = New-CgBrush $hex
+    $ui.HeroHead.Foreground = New-CgBrush $(if ($View.State -in @('stuck', 'silent', 'broken')) { $hex } else { $script:CgColor.Text })
+    $ui.HeroOwl.Opacity = $(if ($View.State -in @('off','silent')) { 0.53 } else { 1.0 })
     # щит — ровный цвет состояния
     $c = [System.Windows.Media.ColorConverter]::ConvertFromString($hex)
     $ui.HeroShield.Fill = (New-CgBrush $hex)
@@ -163,7 +174,9 @@ function Update-CgHeroEmblem {
     $ok = ($View.State -in @('ok', 'blind'))
     $ui.HeroGlyph.Data = [System.Windows.Media.Geometry]::Parse($(if ($ok) { 'M8.2,12.2 L10.9,14.9 L16,9.6' } elseif ($View.State -eq 'off') { 'M8.5,12 L15.5,12' } else { 'M12,7.5 L12,13 M12,15.6 L12,16.4' }))
     foreach ($r in @($ui.HeroRing1, $ui.HeroRing2)) { $r.Stroke = (New-CgBrush $hex) }
-    $pulse = ($View.Guard.Alive -and $View.State -ne 'off')
+    $pulse = ($View.Guard.Alive -and $View.State -notin @('off', 'stuck'))
+    if (-not $pulse) { $ui.HeroOwl.RenderTransform.Angle = 0 }
+    $pulse = $pulse -and (Test-CgMotion)
     if ($pulse -eq $script:CgHeroPulsing) { return }
     $script:CgHeroPulsing = $pulse
     # Луч радара обходит шар, пока сторож жив: видно с первого взгляда,
@@ -172,7 +185,7 @@ function Update-CgHeroEmblem {
         $rt = $ui.HeroSweep.RenderTransform
         $rt.BeginAnimation([System.Windows.Media.RotateTransform]::AngleProperty, $null)
         $ui.HeroSweep.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $null)
-        if ($pulse -and (Test-CgMotion)) {
+        if ($pulse) {
             $ra = New-Object System.Windows.Media.Animation.DoubleAnimation(0, 360, (New-Object System.Windows.Duration ([TimeSpan]::FromSeconds(4.8))))
             $ra.RepeatBehavior = [System.Windows.Media.Animation.RepeatBehavior]::Forever
             [System.Windows.Media.Animation.Timeline]::SetDesiredFrameRate($ra, 30)
@@ -276,8 +289,10 @@ function Update-CgHeroParts {
     }
     $g = $View.Guard
     $txt = (T '{0} из {1} частей работают') -f $View.Ok, $View.Total
-    if ($g.Alive) { $txt += ' · ' + ((T 'сторож отметился {0} с назад') -f [int]$g.Age) }
-    elseif ($View.Auto) { $txt += ' · ' + (T 'сторож молчит') }
+    if ($View.State -eq 'stuck') { $txt = (T 'Сторож отвечает') }
+    elseif (-not $View.Auto) { $txt = (T 'защита выключена') }
+    elseif ($g.Alive) { $txt = (T 'Сторож отвечает') + '  ·  ' + $txt }
+    else { $txt = (T 'сторож молчит') }
     $ui.HeroPartsText.Text = $txt
 }
 
@@ -288,6 +303,8 @@ function Update-CgRecent {
     if (-not $ui.RecentList) { return }
     $ui.RecentList.Children.Clear()
     $items = @($app.MonItems | Where-Object { $_.Severity -in @('CRIT', 'WARN') } | Select-Object -First 6)
+    Update-CgOverviewAlert $items[0]
+    Update-CgTimeline -Now (Get-Date) -Force
     $ui.RecentEmpty.Visibility = $(if ($items.Count) { 'Collapsed' } else { 'Visible' })
     $first = $true
     foreach ($e in $items) {

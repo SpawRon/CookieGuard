@@ -19,6 +19,11 @@ function Check([string]$Name, [bool]$Ok, [string]$Got = '') {
     if ($Ok) { "  ok   $Name" } else { $script:fail++; "  FAIL $Name  -> $Got" }
 }
 
+Check 'tray: stalled pass despite a fresh heartbeat' ((Get-CgTrayGuardKind @{Alive=$true; Stuck=$true; Age=2}) -eq 'stuck')
+Check 'tray: current heartbeat with no delay' ((Get-CgTrayGuardKind @{Alive=$true; Stuck=$false; Age=2}) -eq 'ok')
+Check 'tray: stale heartbeat' ((Get-CgTrayGuardKind @{Alive=$false; Age=100}) -eq 'silent')
+Check 'tray: no heartbeat' ((Get-CgTrayGuardKind @{Alive=$false; Age=$null}) -eq 'none')
+
 '--- записки: сторож пишет, значок читает'
 $r = Read-CgTrayNotes 0
 Check 'no file: nothing, position kept' ($r.Pos -eq 0 -and @($r.Notes).Count -eq 0)

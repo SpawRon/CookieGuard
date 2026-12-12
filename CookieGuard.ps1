@@ -41,6 +41,8 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
 . (Join-Path $PSScriptRoot 'lib\Ui.ScanBox.ps1')
 . (Join-Path $PSScriptRoot 'lib\Ui.Protect.ps1')
 . (Join-Path $PSScriptRoot 'lib\Ui.Live.ps1')
+. (Join-Path $PSScriptRoot 'lib\Ui.Timeline.ps1')
+. (Join-Path $PSScriptRoot 'lib\Ui.Overview.ps1')
 . (Join-Path $PSScriptRoot 'lib\Ui.Tweaks.ps1')
 
 $ErrorActionPreference = 'Continue'
@@ -155,6 +157,8 @@ foreach ($n in @('ChipAdmin','ChipAudit','ChipMon','BtnScan','BtnMon','Cards','B
                  'BtnScanMini','BtnScanFilesMini','BtnMonMini','NavHeadWatch','NavHeadAnalyse',
                  'SearchBox','SearchHint','SearchPop','SearchList',
                  'TabFindBad','TabFindCrit','TabFindWarn','TabFindAll',
+                 'HeroScene','HeroNight','HeroOwl','HeroBeat','OverviewQuar','OverviewWin','OverviewQuarCount',
+                 'OverviewAlert','OverviewAlertTime','OverviewAlertTitle','Timeline','TimelineOpen',
                  'HeroHead','HeroSub','HeroGo','HeroCrit','HeroWarn','HeroQuar','HeroTotal',
                  'HeroBarCrit','HeroBarWarn','HeroBarRest',
                  'BtnFixAll','BtnFixAll2','BtnExtVerify',
@@ -437,7 +441,9 @@ function Update-Cards {
         $null = $ui.Cards.Children.Add((New-Card 'Аудит доступа к файлам' 'не видно' '#6D7493' 'Окну без прав не видно, а сторож не ответил'))
     }
     $g = $pv.Guard
-    if ($g.Alive -and (Test-CgGuardCurrent)) {
+    if ($g.Stuck) {
+        $null = $ui.Cards.Children.Add((New-Card 'Сторож' 'проверка задерживается' '#FFB648' 'больше 15 минут без завершённого прохода'))
+    } elseif ($g.Alive -and (Test-CgGuardCurrent)) {
         $null = $ui.Cards.Children.Add((New-Card 'Сторож' 'работает' '#36EBA6' ((T 'от SYSTEM · отметился {0} с назад') -f [int]$g.Age)))
     } elseif ($g.Alive) {
         $null = $ui.Cards.Children.Add((New-Card 'Сторож' 'старая версия' '#FFB648' 'Наблюдатель перезапустит его сам'))
@@ -517,14 +523,14 @@ function Get-CgPlural {
     return $Many
 }
 
-# Обзор 3.3. Заголовок говорит сначала о защите: «меня сейчас
+# Заголовок говорит сначала о защите: «меня сейчас
 # охраняют?» — первый вопрос, с которым программу открывают. Итог
 # проверки — следом, если защита в порядке. Три числа и линейка под
 # ними — как в 2.0.
 function Update-CgHero {
     param($BaselineDate)
     $star = [System.Windows.GridUnitType]::Star
-    $ui.HeroQuar.Text = "$(@(Get-CgQuarantineList).Count)"
+    Update-CgOverviewQuarantine -Count @(Get-CgQuarantineList).Count
     $pv = Get-CgProtView
     Update-CgHeroEmblem $pv
     Update-CgHeroParts $pv
@@ -553,11 +559,16 @@ function Update-CgHero {
     else { $ui.HeroGo.Content = (T 'Проверить систему'); $ui.HeroGo.Tag = 'scan' }
 
     $scanLine = ''
-    if ($app.LastScan) { $scanLine = (T 'Проверка {0} в {1}.') -f $app.LastScan.ToString('dd.MM.yyyy'), $app.LastScan.ToString('HH:mm') }
-    else { $scanLine = (T 'Проверки системы ещё не было — «Проверить систему» слева.') }
-    if ($BaselineDate) { $scanLine += ' ' + ((T 'Эталон снят {0} в {1}.') -f $BaselineDate.ToString('dd.MM.yyyy'), $BaselineDate.ToString('HH:mm')) }
+    if ($app.LastScan) { $scanLine = (T 'Проверка системы в {0} · {1}') -f $app.LastScan.ToString('HH:mm:ss'), $app.LastScan.ToString('dd.MM.yyyy') }
+    else { $scanLine = (T 'В этом окне ещё не запускали проверку системы.') }
+    if ($BaselineDate) { $scanLine += [Environment]::NewLine + ((T 'Эталон снят {0} в {1}.') -f $BaselineDate.ToString('dd.MM.yyyy'), $BaselineDate.ToString('HH:mm')) }
 
     switch ($pv.State) {
+        'stuck' {
+            $ui.HeroHead.Text = (T 'Проверка задерживается')
+            $ui.HeroSub.Text = (T 'Больше 15 минут без завершённого фонового прохода.') + [Environment]::NewLine + $scanLine
+            return
+        }
         'silent' {
             $ui.HeroHead.Text = (T 'Сторож молчит')
             $ui.HeroSub.Text = (T 'Пока сторож не отмечается, за базами cookie никто не следит. Наблюдатель поднимет его сам — нажимать ничего не нужно.') + ' ' + $scanLine
@@ -577,12 +588,12 @@ function Update-CgHero {
     }
     if ($c) {
         $ui.HeroHead.Text = (T '{0} {1} разбора') -f $c, (Get-CgPlural $c 'критичная находка ждёт' 'критичные находки ждут' 'критичных находок ждут')
-    } elseif ($app.LastScan -and $w) {
-        $ui.HeroHead.Text = (T 'Под защитой · критичного нет')
+    } elseif ($pv.State -eq 'blind') {
+        $ui.HeroHead.Text = (T 'Под защитой, насколько видно')
     } elseif ($app.LastScan) {
-        $ui.HeroHead.Text = (T 'Под защитой · всё чисто')
+        $ui.HeroHead.Text = (T 'Проверка завершена')
     } else {
-        $ui.HeroHead.Text = $(if ($pv.State -eq 'blind') { (T 'Под защитой, насколько видно') } else { (T 'Под защитой') })
+        $ui.HeroHead.Text = (T 'Под защитой')
     }
     $ui.HeroSub.Text = $scanLine
 }
@@ -1045,6 +1056,7 @@ function Update-CgAfterTrust {
         }
         $ui.SbGrid.Items.Refresh()
     }
+    Update-CgRecent
     # строка, которой только что доверились, больше не выбрана
     Show-Detail $null
 }
@@ -1198,6 +1210,7 @@ $ui.BtnNeutr.Add_Click({
 function Refresh-Quar {
     $app.Quar = @(Get-CgQuarantineList)
     $ui.GridQuar.ItemsSource = $app.Quar
+    Update-CgOverviewQuarantine $app.Quar.Count
     $ui.QuarStats.Text = ((T "в карантине: {0}") -f $app.Quar.Count)
     Update-CgNavBadges
 }
@@ -1406,7 +1419,7 @@ function Stop-Monitor {
 $toggleMon = { if ($sync.Running) { Stop-Monitor -Remember } else { Start-Monitor -Remember } }
 $ui.BtnMon.Add_Click($toggleMon)
 $ui.BtnMon2.Add_Click($toggleMon)
-$ui.BtnMonClear.Add_Click({ $app.MonItems.Clear(); Set-Status 'Список событий очищен' })
+$ui.BtnMonClear.Add_Click({ $app.MonItems.Clear(); Update-CgRecent; Set-Status 'Список событий очищен' })
 
 # ------------------------------------------------------------
 #  Сканирование
@@ -2385,6 +2398,7 @@ $timer.Add_Tick({
     if ($sync.ScanDone -and $null -ne $sync.ScanResults) {
         $app.Findings = @($sync.ScanResults)
         $app.LastScan = Get-Date
+        Update-CgTimeline -Now $app.LastScan -Force
         $sync.ScanDone = $false; $sync.ScanResults = $null
         try { if ($app.ScanPs) { $app.ScanPs.Dispose() }; if ($app.ScanRs) { $app.ScanRs.Close(); $app.ScanRs.Dispose() } } catch { }
         $app.ScanPs = $null; $app.ScanRs = $null
@@ -2411,7 +2425,18 @@ $script:CgRecentDirty = $false
 $slowTimer = New-Object System.Windows.Threading.DispatcherTimer
 $slowTimer.Interval = [TimeSpan]::FromSeconds(5)
 $slowTimer.Add_Tick({
-    try { Update-CgGuardPulse } catch { }
+    try {
+        $previousPulse = $script:CgPulseState
+        Update-CgGuardPulse
+        # Зависший цикл может не записать новый отчёт. При смене состояния
+        # перерисуем и обзор с защитой, пользуясь последним снимком опросов.
+        if ($previousPulse -ne $script:CgPulseState) {
+            $script:CgProbeServe = $true
+            try { Update-Cards; Update-CgAutoUi }
+            finally { $script:CgProbeServe = $false }
+        }
+    } catch { }
+    if ($ui.Timeline.IsVisible) { Update-CgTimeline -Now (Get-Date) }
     try { Invoke-CgAutoHeal } catch { }
     try { if ($ui.Tabs.SelectedIndex -eq $script:CgPageByKey['mon']) { Update-CgMonHist } } catch { }
     # отчёт сторожа обновился — плиты защиты и плашка заголовка тоже
@@ -2509,7 +2534,7 @@ $tips = @{
     BtnDiag2       = 'Разбор предпосылок: права, политика аудита, службы, журнал безопасности, файлы браузеров.'
     GridDb         = 'Каждая база cookie и паролей каждого профиля и ключ шифрования Local State. Состояние без прав администратора — по ответу сторожа.'
     BtnRecentAll   = 'Открыть монитор со всеми событиями.'
-    HeroPartsBtn   = 'По квадрату на каждую часть защиты. Щелчок — страница «Защита».'
+    HeroPartsBtn   = 'Части защиты по кругу. Щелчок — страница «Защита».'
     NavSettings    = 'Параметры: авто-карантин, DNS, блокировщик рекламы, VirusTotal, эталон, масштаб, язык, версия.'
     ChipMonBtn     = 'Монитор событий. Щелчок — открыть.'
 }
@@ -2642,6 +2667,7 @@ $ui.Nav.Add_SelectionChanged({
         if ($script:CgNavToPage[$i] -eq $script:CgPageByKey['mon']) {
             $script:CgMonUnseen = 0; Update-CgNavBadges; Update-CgMonHist
         }
+        if ($script:CgNavToPage[$i] -eq $script:CgPageByKey['over']) { Update-CgTimeline -Now (Get-Date) -Force }
         # Журнал и состояние автозащиты — свежие при каждом открытии
         if ($script:CgNavToPage[$i] -eq $script:CgPageByKey['log']) { Refresh-Log }
         # Сеть и AppData считаются при первом открытии раздела
@@ -2794,6 +2820,7 @@ $ui.AutoPartsBox.Add_SizeChanged({
 $ui.ChipProtBtn.Add_Click({ Show-CgPage 'guard' })
 $ui.ChipMonBtn.Add_Click({ Show-CgPage 'mon' })
 $ui.StatusGuardBtn.Add_Click({ Show-CgPage 'guard' })
+Initialize-CgOverview
 $ui.HeroPartsBtn.Add_Click({ Show-CgPage 'guard' })
 $ui.BtnRecentAll.Add_Click({ Show-CgPage 'mon' })
 $ui.SnackClose.Add_Click({ Hide-CgSnack })

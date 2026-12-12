@@ -1,5 +1,23 @@
 # Changelog
 
+## 4.3.0 — 2026-12-12
+
+### See the last 16 minutes on Home
+Home shows the guard's current status next to the new owl illustration. Select a warning
+or critical event on the timeline to open its Monitor entry. When events are close together,
+the marker opens the latest critical event in the group, or the latest warning if there
+are no critical events. A separate marker opens the results of your last manual system
+scan if it finished in this window within the last 16 minutes.
+
+Home also links directly to the latest alert, Quarantine and Windows settings. All 16 pages
+remain available in English and Russian.
+
+### Guard status and installation
+- Home and the tray flag a delay when the guard still sends a heartbeat but hasn't finished
+  a pass in over 15 minutes.
+- The Windows installer reads the app version directly, so new installations show the
+  correct version in Windows.
+
 ## 4.2.2 — 2026-12-06
 
 ### The guard repairs itself; the «Fix» button is gone

@@ -80,6 +80,7 @@ function New-CgDot {
 #   ok     — всё работает;
 #   broken — что-то выключено (а автозащита включена);
 #   silent — сторож не отвечает;
+#   stuck  — процесс отвечает, но рабочий цикл не завершается;
 #   blind  — сломанного не видно, но и проверить всё нечем;
 #   off    — автозащита выключена.
 function Get-CgProtView {
@@ -96,9 +97,10 @@ function Get-CgProtView {
     $state = 'ok'
     if (-not $auto) { $state = 'off' }
     elseif (-not $g.Alive) { $state = 'silent' }
+    elseif ($g.Stuck) { $state = 'stuck' }
     elseif ($bad.Count) { $state = 'broken' }
-    elseif ($unknown.Count) { $state = 'blind' }
-    $color = @{ ok = $script:CgColor.Ok; broken = $script:CgColor.Warn; silent = $script:CgColor.Crit; blind = $script:CgColor.Note; off = $script:CgColor.Muted }[$state]
+    elseif (-not $st.Count -or $unknown.Count) { $state = 'blind' }
+    $color = @{ ok = $script:CgColor.Ok; stuck = $script:CgColor.Warn; broken = $script:CgColor.Warn; silent = $script:CgColor.Crit; blind = $script:CgColor.Note; off = $script:CgColor.Muted }[$state]
     return [PSCustomObject]@{
         State = $state; Color = $color; Auto = $auto; Parts = $st; Guard = $g
         Ok = @($st | Where-Object { $_.On -eq $true }).Count; Total = $st.Count
@@ -114,6 +116,7 @@ function Update-CgProtChip {
         'ok'     { (T 'защита: работает') }
         'broken' { (T 'защита: {0} {1}') -f $View.Bad.Count, (Get-CgPlural $View.Bad.Count 'часть не работает' 'части не работают' 'частей не работают') }
         'silent' { (T 'сторож молчит') }
+        'stuck'  { (T 'проверка задерживается') }
         'blind'  { (T 'защита: видно не всё') }
         default  { (T 'защита выключена') }
     }
@@ -230,6 +233,11 @@ function Update-CgAutoUi {
             $ui.ProtHead.Text = (T 'Сторож молчит'); $ui.ProtHead.Foreground = $script:CgColor.Crit
             $ui.AutoSub.Text = (T 'Автозащита включена, но сторож не отмечался больше полутора минут. Наблюдатель от SYSTEM перезапускает его сам, обычно за пару минут, — нажимать ничего не нужно.')
         }
+        'stuck' {
+            $ui.ProtHead.Text = (T 'Проверка задерживается')
+            $ui.ProtHead.Foreground = $script:CgColor.Warn
+            $ui.AutoSub.Text = (T 'Сторож отвечает, но больше 15 минут не завершал проход. Данные защиты могут устареть.')
+        }
         'broken' {
             $n = $v.Bad.Count
             $ui.ProtHead.Text = $(if ($n -eq 1) { (T '1 часть не работает') } else { ((T '{0} части не работают') -f $n) })
@@ -264,6 +272,7 @@ function Update-CgAutoUi {
     $g = $v.Guard
     $ui.AutoPartsHint.Text = $(
         if (-not $g.Alive) { (T 'сторож не отвечает') }
+        elseif ($g.Stuck) { (T 'больше 15 минут без завершённого прохода') }
         elseif ($g.Busy) { (T 'сторож занят: {0} · {1} с') -f (Get-CgStageName $g.Stage), [int]$g.StageAge }
         else { (T 'сторож отметился {0} с назад') -f [int]$g.Age })
     $ui.AutoNeutrState.Text = $(if ($ui.ChkAutoNeutr.IsChecked) { (T 'включён · изымает без вопроса') } else { (T 'выключен · всегда спросит') })
