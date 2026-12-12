@@ -1,56 +1,34 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
-        ShowInTaskbar="False" SizeToContent="Height" Width="496" ResizeMode="NoResize"
+        ShowInTaskbar="False" SizeToContent="Height" Width="574" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner" Title="CookieGuard">
   <Window.Resources>
 <!--THEME-->
   </Window.Resources>
-  <!-- Диалог — плита над окном. Тень живёт на отдельной
-       подложке: эффект на плите с текстом размыл бы буквы. Отступ —
-       место для тени, иначе окно обрезает её. Цвет вопроса — только у
-       круга со значком: розовый у необратимого, фиолетовый у обычного. -->
-  <Grid Margin="26">
-    <Border CornerRadius="22" Background="{StaticResource PopupBg}">
-      <Border.Effect><DropShadowEffect BlurRadius="44" ShadowDepth="12" Direction="270" Opacity="0.7" Color="#000000"/></Border.Effect>
-    </Border>
-    <Border CornerRadius="22" BorderBrush="{StaticResource StrongLine}" BorderThickness="1">
-      <Grid>
-        <Grid.RowDefinitions>
-          <RowDefinition Height="Auto"/>
-          <RowDefinition Height="Auto"/>
-          <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
-
-        <!-- шапка: значок в цветном круге, заголовок, следствие -->
-        <Grid Grid.Row="0" Margin="26,26,26,0">
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="Auto"/>
-            <ColumnDefinition Width="*"/>
-          </Grid.ColumnDefinitions>
-          <Border x:Name="IconBg" Grid.Column="0" Width="46" Height="46" CornerRadius="23" BorderBrush="#598E7CFF" BorderThickness="1"
-                  Background="#268E7CFF" VerticalAlignment="Top" Margin="0,0,18,0">
-            <TextBlock x:Name="IconGlyph" Text="&#xE946;" Style="{StaticResource Glyph}" FontSize="19" Foreground="{StaticResource Accent}"/>
-          </Border>
-          <StackPanel Grid.Column="1" VerticalAlignment="Center">
-            <TextBlock x:Name="DlgTitle" Style="{StaticResource H2}" FontSize="19" LineHeight="25" TextWrapping="Wrap"/>
-            <TextBlock x:Name="DlgText" Style="{StaticResource Sub}" FontSize="13" Margin="0,8,0,0" LineHeight="20" Foreground="{StaticResource TextDim}"/>
-          </StackPanel>
-        </Grid>
-
-        <!-- то, о чём речь: путь, имя файла -->
-        <Border x:Name="DlgSubjectBox" Grid.Row="1" Background="#66000000" BorderBrush="{StaticResource Line}" BorderThickness="1"
-                CornerRadius="12" Margin="26,18,26,0" Padding="14,10" Visibility="Collapsed">
-          <TextBlock x:Name="DlgSubject" FontFamily="{StaticResource FontMono}" FontSize="11.5" Foreground="{StaticResource TextDim}"
-                     TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="60"/>
+  <ContentControl Style="{StaticResource ModalSurface}">
+    <StackPanel>
+      <Grid Margin="24,22,24,0">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <Border x:Name="IconBg" Width="42" Height="42" CornerRadius="14" BorderThickness="1" Margin="0,0,14,0">
+          <TextBlock x:Name="IconGlyph" Text="&#xE946;" Style="{StaticResource Glyph}" FontSize="20"/>
         </Border>
-
-        <!-- кнопки -->
-        <Border Grid.Row="2" Background="#08FFFFFF" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" CornerRadius="0,0,21,21"
-                Margin="0,24,0,0" Padding="26,16">
-          <StackPanel x:Name="DlgButtons" Orientation="Horizontal" HorizontalAlignment="Right"/>
-        </Border>
+        <TextBlock x:Name="DlgTitle" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource ModalTitle}"/>
       </Grid>
-    </Border>
-  </Grid>
+      <!-- Человек должен видеть весь путь, в том числе последнее имя. -->
+      <ScrollViewer Margin="24,0" MaxHeight="298" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel>
+          <TextBlock x:Name="DlgText" Style="{StaticResource ModalBody}"/>
+          <Border x:Name="DlgSubjectBox" Background="{StaticResource WinBg}" CornerRadius="11"
+                  Margin="0,14,0,0" Padding="14,12" Visibility="Collapsed">
+            <TextBlock x:Name="DlgSubject" FontFamily="{StaticResource FontMono}" FontSize="12.5"
+                       LineHeight="19" Foreground="{StaticResource Text}" TextWrapping="Wrap"/>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+      <Border Style="{StaticResource ModalActions}">
+        <WrapPanel x:Name="DlgButtons" HorizontalAlignment="Right"/>
+      </Border>
+    </StackPanel>
+  </ContentControl>
 </Window>

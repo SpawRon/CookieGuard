@@ -2153,21 +2153,30 @@
         </Border>
 
         <!-- ========== разбор выбранной строки: выезжает справа ========== -->
-        <Border x:Name="Inspector" Grid.Column="2" Width="412" Margin="0,6,12,4" Style="{StaticResource Glass}" CornerRadius="22"
-                Background="{StaticResource GlassBgDeep}" Visibility="Collapsed" ClipToBounds="True">
+        <Border x:Name="Inspector" Grid.Column="2" Width="412" Margin="0,6,12,4" Style="{StaticResource Glass}" CornerRadius="20"
+                Background="{StaticResource GlassBg}" Visibility="Collapsed" ClipToBounds="True">
           <DockPanel>
-            <Grid DockPanel.Dock="Top" Margin="24,20,14,0">
-              <StackPanel Margin="0,0,44,0">
-                <Border HorizontalAlignment="Left" CornerRadius="10" Padding="10,4" Background="#12FFFFFF" BorderBrush="{StaticResource Line}" BorderThickness="1">
-                  <TextBlock x:Name="InspKind" Text="ПОДРОБНОСТИ" Style="{StaticResource Kicker}" FontSize="11.5"/>
-                </Border>
-                <TextBlock x:Name="InspTitle" Text="" Style="{StaticResource H2}" TextWrapping="Wrap" LineHeight="24" Margin="0,12,0,0"/>
-              </StackPanel>
-              <Button x:Name="BtnInspClose" Content="&#xE8BB;" Style="{StaticResource CaptionBtn}" Width="38" Height="38"
-                      HorizontalAlignment="Right" VerticalAlignment="Top"/>
-            </Grid>
-
-            <Border DockPanel.Dock="Top" Height="1" Margin="24,18,24,0" Background="{StaticResource Line}"/>
+            <Border DockPanel.Dock="Top" CornerRadius="19,19,0,0" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
+              <Border.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                  <GradientStop Color="#1AC2B8FF" Offset="0"/>
+                  <GradientStop Color="#00C2B8FF" Offset="1"/>
+                </LinearGradientBrush>
+              </Border.Background>
+              <Grid Margin="20,16,14,16">
+                <StackPanel Margin="0,0,42,0">
+                  <StackPanel Orientation="Horizontal" Margin="0,2,0,10">
+                    <Ellipse Fill="{Binding Foreground, ElementName=InspKind}" Width="8" Height="8" Margin="0,0,9,0"/>
+                    <TextBlock x:Name="InspKind" Text="ПОДРОБНОСТИ" Style="{StaticResource Kicker}" FontSize="12"/>
+                  </StackPanel>
+                  <TextBlock x:Name="InspTitle" Style="{StaticResource H2}" TextWrapping="Wrap" LineHeight="24" MaxHeight="96"
+                             TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                </StackPanel>
+                <Button x:Name="BtnInspClose" Content="&#xE8BB;" Style="{StaticResource CaptionBtn}" Width="34" Height="34"
+                        ToolTip="Закрыть" AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}"
+                        HorizontalAlignment="Right" VerticalAlignment="Top"/>
+              </Grid>
+            </Border>
 
             <!-- Действия и подробности прокручиваются вместе: в низком окне
                  подробности не сжимаются в щель под кнопками. Пока место
@@ -2175,7 +2184,7 @@
             <ScrollViewer x:Name="InspScroll" VerticalScrollBarVisibility="Auto">
             <Grid MinHeight="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-            <StackPanel Margin="24,16,24,0">
+            <StackPanel Margin="20,16,14,0">
               <TextBlock Text="ЧТО МОЖНО СДЕЛАТЬ" Style="{StaticResource GroupLabel}"/>
               <WrapPanel>
                 <Button x:Name="BtnTrust"    Content="Доверять" Style="{StaticResource Good}" Margin="0,0,7,7"/>
@@ -2193,6 +2202,7 @@
                          Margin="0,12,0,10" Visibility="Collapsed"/>
               <WrapPanel x:Name="FixPanel"/>
 
+              <Border Height="1" Margin="0,8,7,0" Background="{StaticResource Line}"/>
               <TextBlock Text="НЕОБРАТИМОЕ" Style="{StaticResource GroupLabel}" Foreground="{StaticResource Crit}" Margin="0,12,0,10"/>
               <WrapPanel>
                 <Button x:Name="BtnKill"  Content="Завершить процесс" Margin="0,0,7,7"/>
@@ -2201,8 +2211,8 @@
               </WrapPanel>
             </StackPanel>
 
-            <Border Grid.Row="1" Margin="24,14,24,22" MinHeight="180">
-              <TextBox x:Name="DetailBox" Style="{StaticResource Mono}" VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"/>
+            <Border Grid.Row="1" Margin="16,12,16,16" MinHeight="180">
+              <TextBox x:Name="DetailBox" AutomationProperties.LabeledBy="{Binding ElementName=InspTitle}" Style="{StaticResource Mono}" VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"/>
             </Border>
             </Grid>
             </ScrollViewer>
@@ -2232,21 +2242,21 @@
         <!-- Сообщение о результате: выезжает снизу справа и уходит само. -->
         <Border x:Name="Snack" Grid.Column="0" Grid.ColumnSpan="3" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,30,24"
                 MinWidth="340" MaxWidth="480" Background="{StaticResource PopupBg}" BorderBrush="{StaticResource StrongLine}" BorderThickness="1"
-                CornerRadius="18" Visibility="Collapsed" Opacity="0" Panel.ZIndex="10">
-          <Border.Effect><DropShadowEffect BlurRadius="30" ShadowDepth="8" Opacity="0.6" Color="#000000"/></Border.Effect>
+                CornerRadius="16" Visibility="Collapsed" Opacity="0" Panel.ZIndex="10">
           <Border.RenderTransform><TranslateTransform Y="0"/></Border.RenderTransform>
-          <Grid>
-            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <Border x:Name="SnackBar" Width="4" CornerRadius="2" Margin="10,14,0,14" Background="{StaticResource Ok}"/>
-            <TextBlock x:Name="SnackGlyph" Grid.Column="1" Text="&#xE73E;" FontFamily="{StaticResource FontIcon}" FontSize="16"
-                       Foreground="{StaticResource Ok}" Margin="16,17,0,0" VerticalAlignment="Top"/>
-            <StackPanel Grid.Column="2" Margin="14,14,10,15">
-              <TextBlock x:Name="SnackTitle" Text="" FontWeight="SemiBold" FontSize="13.5" TextWrapping="Wrap"/>
-              <TextBlock x:Name="SnackText" Text="" Style="{StaticResource Sub}" Margin="0,3,0,0"/>
+          <DockPanel Margin="14,12,8,12">
+            <Button x:Name="SnackClose" DockPanel.Dock="Right" Content="&#xE8BB;" Style="{StaticResource CaptionBtn}" Width="34" Height="34"
+                    ToolTip="Закрыть" AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}" VerticalAlignment="Top"/>
+            <Grid DockPanel.Dock="Left" Width="34" Height="34" VerticalAlignment="Top">
+              <Border x:Name="SnackBar" CornerRadius="11" Background="{StaticResource Ok}" Opacity="0.15"/>
+              <TextBlock x:Name="SnackGlyph" Text="&#xE73E;" FontFamily="{StaticResource FontIcon}" FontSize="17"
+                         Foreground="{StaticResource Ok}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Grid>
+            <StackPanel Margin="12,0,10,0" VerticalAlignment="Center">
+              <TextBlock x:Name="SnackTitle" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap"/>
+              <TextBlock x:Name="SnackText" Style="{StaticResource Sub}" Foreground="{StaticResource TextDim}" Margin="0,3,0,0"/>
             </StackPanel>
-            <Button x:Name="SnackClose" Grid.Column="3" Content="&#xE8BB;" Style="{StaticResource CaptionBtn}" Width="36" Height="36"
-                    VerticalAlignment="Top" Margin="0,6,6,0"/>
-          </Grid>
+          </DockPanel>
         </Border>
       </Grid>
 

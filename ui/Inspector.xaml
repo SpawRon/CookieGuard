@@ -5,93 +5,119 @@
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
   <Window.Resources>
 <!--THEME-->
-    <!-- Выделение в дереве Windows красит системным цветом: синим,
-         а без фокуса — почти белым. На тёмной плите белая плашка
-         под красным текстом читается как сбой. Подменяем системные
-         кисти кистями темы — только внутри строк дерева. -->
+    <!-- Угол подсветки и контур фокуса задаёт сама строка.
+         Выделение родителя не срабатывает на наведении на потомка. -->
     <Style x:Key="TvItem" TargetType="TreeViewItem">
-      <Style.Resources>
-        <StaticResource x:Key="{x:Static SystemColors.HighlightBrushKey}" ResourceKey="ControlBgHi"/>
-        <StaticResource x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}" ResourceKey="ControlBgHi"/>
-        <StaticResource x:Key="{x:Static SystemColors.HighlightTextBrushKey}" ResourceKey="Text"/>
-        <StaticResource x:Key="{x:Static SystemColors.InactiveSelectionHighlightTextBrushKey}" ResourceKey="Text"/>
-      </Style.Resources>
       <Setter Property="Foreground" Value="{StaticResource TextDim}"/>
       <Setter Property="FontFamily" Value="{StaticResource FontBody}"/>
-      <Setter Property="FontSize"   Value="12.5"/>
-      <Setter Property="Padding"    Value="4,5"/>
-      <Setter Property="Cursor"     Value="Hand"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="TreeViewItem">
+            <StackPanel>
+              <Border x:Name="row" Background="Transparent" BorderBrush="Transparent" CornerRadius="8" BorderThickness="2" Margin="0,1">
+                <DockPanel>
+                  <ToggleButton x:Name="Expander" DockPanel.Dock="Left" Width="28" Height="30" Focusable="False"
+                                IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                    <ToggleButton.Template>
+                      <ControlTemplate TargetType="ToggleButton">
+                        <Border Background="Transparent">
+                          <Path x:Name="chevron" Data="M0,0 L4,4 0,8" Stroke="{StaticResource TextDim}" StrokeThickness="1.5"
+                                StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                          <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="chevron" Property="RenderTransform"><Setter.Value><RotateTransform Angle="90"/></Setter.Value></Setter>
+                          </Trigger>
+                          <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="chevron" Property="Stroke" Value="{StaticResource Text}"/>
+                          </Trigger>
+                        </ControlTemplate.Triggers>
+                      </ControlTemplate>
+                    </ToggleButton.Template>
+                  </ToggleButton>
+                  <ContentPresenter x:Name="PART_Header" ContentSource="Header" Margin="0,5,12,5" VerticalAlignment="Center"/>
+                </DockPanel>
+              </Border>
+              <ItemsPresenter x:Name="nodes" Margin="18,0,0,0"/>
+            </StackPanel>
+            <ControlTemplate.Triggers>
+              <Trigger Property="HasItems" Value="False"><Setter TargetName="Expander" Property="Visibility" Value="Hidden"/></Trigger>
+              <Trigger Property="IsExpanded" Value="False"><Setter TargetName="nodes" Property="Visibility" Value="Collapsed"/></Trigger>
+              <Trigger SourceName="row" Property="IsMouseOver" Value="True">
+                <Setter TargetName="row" Property="Background" Value="{StaticResource ControlBgHi}"/>
+              </Trigger>
+              <Trigger Property="IsSelected" Value="True">
+                <Setter TargetName="row" Property="Background" Value="#24C2B8FF"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="row" Property="BorderBrush" Value="{StaticResource AccentHi}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
     </Style>
-    <!-- Строки дерева создаются в коде и вложены друг в друга;
-         ItemContainerStyle до вложенных не доходит, а стиль без
-         ключа — доходит. -->
     <Style TargetType="TreeViewItem" BasedOn="{StaticResource TvItem}"/>
   </Window.Resources>
-
-  <!-- Стеклянная плита над главным окном. Тень — на подложке, а не
-       на плите с текстом; отступ — место для неё. -->
-  <Grid Margin="20">
-    <Border CornerRadius="24" Background="{StaticResource PopupBg}">
-      <Border.Effect><DropShadowEffect BlurRadius="40" ShadowDepth="10" Direction="270" Opacity="0.7" Color="#000000"/></Border.Effect>
-    </Border>
-    <Border CornerRadius="24" BorderBrush="{StaticResource StrongLine}" BorderThickness="1">
-      <Grid>
-        <Grid.RowDefinitions>
-          <RowDefinition Height="Auto"/>
-          <RowDefinition Height="Auto"/>
-          <RowDefinition Height="*"/>
-          <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
-
-        <!-- заголовок: за него окно и перетаскивают -->
-        <Grid x:Name="InsBar" Grid.Row="0" Background="Transparent" Height="48">
-          <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="22,0,0,0">
-            <Border Style="{StaticResource KickerBar}"/>
-            <TextBlock Text="РАЗБОР НАХОДКИ" Style="{StaticResource Kicker}"/>
-          </StackPanel>
-          <Button x:Name="InsClose" Content="&#xE8BB;" Style="{StaticResource CaptionClose}" HorizontalAlignment="Right" Margin="0,4,8,0"/>
-        </Grid>
-
-        <!-- что разбираем -->
-        <StackPanel Grid.Row="1" Margin="22,2,22,16">
-          <TextBlock x:Name="InsSubject" Text="" Style="{StaticResource H2}" FontSize="20" LineHeight="26" TextWrapping="Wrap"/>
-          <TextBlock x:Name="InsCount" Text="" Style="{StaticResource Stat}" Margin="0,8,0,0"/>
+  <ContentControl Style="{StaticResource ModalSurface}" Tag="Inspector">
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="*"/>
+        <RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
+      <Grid x:Name="InsBar" Background="Transparent" Margin="24,16,16,18">
+        <StackPanel Margin="0,0,130,0">
+          <TextBlock Text="РАЗБОР НАХОДКИ" Style="{StaticResource Kicker}" Margin="0,0,0,4"/>
+          <TextBlock x:Name="InsSubject" Style="{StaticResource H2}" FontSize="23" LineHeight="28" TextWrapping="Wrap" MaxHeight="56"
+                     TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+          <TextBlock x:Name="InsCount" Style="{StaticResource Sub}" Foreground="{StaticResource TextDim}" Margin="0,6,0,0"/>
         </StackPanel>
-
-        <!-- Дерево и подробности — две панели. Разделитель
-             шире щели между ними: за линию в пиксель не ухватиться. -->
-        <Grid Grid.Row="2" Margin="14,0,14,0">
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*" MinWidth="330"/>
-            <ColumnDefinition Width="12"/>
-            <ColumnDefinition Width="430" MinWidth="240"/>
-          </Grid.ColumnDefinitions>
-
-          <Border Grid.Column="0" CornerRadius="16" Background="#40000000" BorderBrush="{StaticResource Line}" BorderThickness="1">
-            <TreeView x:Name="InsTree" Background="Transparent" BorderThickness="0" Padding="10,10,6,10"
-                      ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
-          </Border>
-
-          <TextBox x:Name="InsDetail" Grid.Column="2" Style="{StaticResource Mono}"
-                   VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"
-                   Text="Выберите строку слева — здесь появятся подробности."/>
-
-          <GridSplitter Grid.Column="1" Width="12" HorizontalAlignment="Stretch" Background="Transparent" Panel.ZIndex="1"/>
-        </Grid>
-
-        <Border Grid.Row="3" Background="#08FFFFFF" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" CornerRadius="0,0,23,23"
-                Margin="0,14,0,0" Padding="22,14">
-          <Grid>
-            <TextBlock x:Name="InsHint" Style="{StaticResource Sub}" VerticalAlignment="Center" Margin="0,0,380,0"
-                       Text="Разбор ничего не меняет: он только читает реестр, файлы и список процессов."/>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-              <Button x:Name="InsCopy"   Content="Копировать карту"/>
-              <Button x:Name="InsExport" Content="Сохранить в файл"/>
-              <Button x:Name="InsOk"     Content="Закрыть" Style="{StaticResource Primary}" Margin="0"/>
-            </StackPanel>
-          </Grid>
-        </Border>
+        <Button x:Name="InsClose" Content="&#xE8BB;" Style="{StaticResource CaptionClose}" HorizontalAlignment="Right"
+                VerticalAlignment="Top" Margin="0" ToolTip="Закрыть" AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
       </Grid>
-    </Border>
-  </Grid>
+      <!-- Разделитель шире метки, чтобы за него было легко ухватиться. -->
+      <Grid Grid.Row="1" Margin="18,0">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" MinWidth="275"/>
+          <ColumnDefinition Width="16"/>
+          <ColumnDefinition Width="0.78*" MinWidth="235"/>
+        </Grid.ColumnDefinitions>
+        <Border CornerRadius="16" Background="{StaticResource WinBg}" Padding="6">
+          <TreeView x:Name="InsTree" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                    AutomationProperties.LabeledBy="{Binding ElementName=InsSubject}"/>
+        </Border>
+        <TextBox x:Name="InsDetail" Grid.Column="2" Style="{StaticResource Mono}"
+                 VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"
+                 Text="Выберите строку слева — здесь появятся подробности."/>
+        <GridSplitter FocusVisualStyle="{x:Null}" Grid.Column="1" Width="16" HorizontalAlignment="Stretch" Background="Transparent" Panel.ZIndex="1">
+          <GridSplitter.Template>
+            <ControlTemplate TargetType="GridSplitter">
+              <Grid Background="Transparent">
+                <Border x:Name="grip" CornerRadius="2" Width="4" Height="40" Background="{StaticResource StrongLine}"/>
+              </Grid>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="grip" Property="Background" Value="{StaticResource AccentHi}"/></Trigger>
+                <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="grip" Property="Background" Value="{StaticResource Text}"/></Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </GridSplitter.Template>
+        </GridSplitter>
+      </Grid>
+      <Border Grid.Row="2" Style="{StaticResource ModalActions}" Padding="20,14">
+        <DockPanel>
+          <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+            <Button x:Name="InsCopy" Content="Копировать карту"/>
+            <Button x:Name="InsExport" Content="Сохранить в файл"/>
+            <Button x:Name="InsOk" Content="Закрыть" Style="{StaticResource Primary}" Margin="0"/>
+          </StackPanel>
+          <TextBlock x:Name="InsHint" Style="{StaticResource Sub}" VerticalAlignment="Center" Margin="0,0,16,0"
+                     Text="Разбор ничего не меняет: он только читает реестр, файлы и список процессов."/>
+        </DockPanel>
+      </Border>
+    </Grid>
+  </ContentControl>
 </Window>
